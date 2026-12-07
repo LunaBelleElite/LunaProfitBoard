@@ -1,0 +1,27 @@
+[
+  {
+    "Author": "LunaBelleElite",
+    "Name": "Luna Profit Board",
+    "InternalName": "LunaProfitBoard",
+    "AssemblyVersion": "0.12.0.0",
+    "Description": "Shows which crafts are easy to make and worth selling, with current prices from Universalis. Open it with /lpb, filter the list, sort the table, and export what you pick to Teamcraft or Luna Shopping List.",
+    "Punchline": "Shows which crafts are easy and make profit.",
+    "Tags": [
+      "crafting",
+      "market",
+      "profit"
+    ],
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "LoadPriority": 0,
+    "AcceptsFeedback": true,
+    "RepoUrl": "https://github.com/LunaBelleElite/LunaProfitBoard",
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "DownloadCount": 0,
+    "LastUpdate": 1796668373,
+    "DownloadLinkInstall": "https://github.com/LunaBelleElite/LunaProfitBoard/releases/download/ver-0.12.0.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/LunaBelleElite/LunaProfitBoard/releases/download/ver-0.12.0.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/LunaBelleElite/LunaProfitBoard/releases/download/ver-0.12.0.0/latest.zip"
+  }
+]
