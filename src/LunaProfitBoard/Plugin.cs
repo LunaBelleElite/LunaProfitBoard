@@ -1,0 +1,124 @@
+using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
+using Dalamud.IoC;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using LunaProfitBoard.Adapters;
+using LunaProfitBoard.Core.Services;
+using LunaProfitBoard.Windows;
+
+namespace LunaProfitBoard;
+
+public sealed class Plugin : IDalamudPlugin
+{
+    [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
+    [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
+
+    private const string CommandName = "/lpb";
+    private const int ProbeExamplesPerCase = 2;
+    private static readonly string[] ProbeItemNames = ["Fire Shard", "Bronze Ingot", "Iron Ingot", "Maple Lumber", "Boiled Egg"];
+    private static readonly TimeSpan DisposeWait = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan LslCheckEvery = TimeSpan.FromSeconds(5);
+
+    private readonly SingleRun probe = new(
+        line => Log.Information("[probe] {Line}", line),
+        ex => Log.Error(ex, "The probe failed"),
+        DisposeWait);
+
+    private readonly WindowSystem windowSystem = new("LunaProfitBoard");
+    private readonly Configuration configuration;
+    private readonly HttpClientGetter httpGetter;
+    private readonly RefreshController refresh;
+    private readonly BoardWindow boardWindow;
+
+    public Plugin()
+    {
+        configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+
+        httpGetter = new HttpClientGetter();
+        var worldData = new DalamudWorldData(PlayerState, DataManager);
+        refresh = new RefreshController(
+            cancel => new LuminaGameData(DataManager, cancel),
+            new AggregatedClient(httpGetter),
+            new HistoryFileStore(PluginInterface.GetPluginConfigDirectory()),
+            (ex, what) => Log.Error(ex, what),
+            DisposeWait);
+        var lsl = new LslSession(new DalamudLunaShoppingList(PluginInterface), LslCheckEvery,
+            (what, ex) =>
+            {
+                if (ex is null) Log.Warning("{What}", what);
+                else Log.Warning(ex, "{What}", what);
+            });
+        boardWindow = new BoardWindow(configuration, refresh, worldData, lsl);
+        windowSystem.AddWindow(boardWindow);
+
+        CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Opens or closes the Luna Profit Board."
+        });
+
+        PluginInterface.UiBuilder.Draw += DrawUi;
+        PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += ToggleMainUi;
+    }
+
+    public void Dispose()
+    {
+        // Each step is independent: one that throws must not skip the ones after it (above all the final save).
+        Step("remove UI callbacks", () =>
+        {
+            PluginInterface.UiBuilder.Draw -= DrawUi;
+            PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+            PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainUi;
+        });
+        Step("remove command", () => CommandManager.RemoveHandler(CommandName));
+        // Cancels a refresh or option scan and waits briefly, so none is still using the HTTP client or game data.
+        Step("dispose refresh", refresh.Dispose);
+        Step("dispose probe", probe.Dispose);
+        Step("save settings", boardWindow.FlushUnsaved);
+        Step("remove windows", windowSystem.RemoveAllWindows);
+        Step("dispose HTTP getter", httpGetter.Dispose);
+    }
+
+    private static void Step(string what, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Unloading failed at step: {Step}", what);
+        }
+    }
+
+    private void OnCommand(string command, string args)
+    {
+        var word = args.Trim();
+        if (word.Length == 0)
+        {
+            boardWindow.Toggle();
+            return;
+        }
+        if (!word.Equals("probe", StringComparison.OrdinalIgnoreCase))
+        {
+            Log.Information("Usage: /lpb");
+            return;
+        }
+
+        // The sheet scans are far too slow for the game thread, which runs this handler.
+        probe.TryStart((log, cancel) =>
+        {
+            var data = new LuminaGameData(DataManager, cancel);
+            foreach (var line in ProbeReport.Build(data, ProbeItemNames, ProbeExamplesPerCase, cancel))
+                log(line);
+        });
+    }
+
+    private void DrawUi() => windowSystem.Draw();
+
+    private void ToggleMainUi() => boardWindow.Toggle();
+}

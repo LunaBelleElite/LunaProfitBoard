@@ -1,0 +1,75 @@
+using LunaProfitBoard.Core.Models;
+
+namespace LunaProfitBoard.Core.Services;
+
+/// <summary>Orders board rows for a clicked column header.</summary>
+public static class BoardSort
+{
+    /// <summary>
+    /// Orders rows by a column. Rows with no value in it always come last, in either direction, in their original order.
+    /// Ties keep their order in both directions (see <see cref="TableSort"/>).
+    /// </summary>
+    /// <param name="rows">The rows. Not changed.</param>
+    /// <param name="column">The column to sort by.</param>
+    /// <param name="ascending">True for lowest first.</param>
+    public static IReadOnlyList<BoardRow> Order(IReadOnlyList<BoardRow> rows, BoardColumn column, bool ascending)
+    {
+        var valued = rows.Where(r => !IsBlank(r, column)).ToList();
+        var blank = rows.Where(r => IsBlank(r, column));
+        return TableSort.Order(valued, Compare(column), ascending).Concat(blank).ToList();
+    }
+
+    /// <summary>The first <paramref name="count"/> rows in the given order; a count below 1 gives none.</summary>
+    /// <param name="rows">The rows. Not changed.</param>
+    /// <param name="column">The column to sort by.</param>
+    /// <param name="ascending">True for lowest first.</param>
+    /// <param name="count">How many rows to keep.</param>
+    public static IReadOnlyList<BoardRow> Top(IReadOnlyList<BoardRow> rows, BoardColumn column, bool ascending, int count)
+        => Order(rows, column, ascending).Take(count).ToList();
+
+    /// <summary>Reads a saved column name (ignoring case); anything that is not a column name, numbers included, gives the fallback.</summary>
+    /// <param name="name">The saved text.</param>
+    /// <param name="fallback">What to use when the text is not a column name.</param>
+    public static BoardColumn ParseColumn(string? name, BoardColumn fallback)
+        => Enum.GetValues<BoardColumn>().Cast<BoardColumn?>()
+               .FirstOrDefault(c => string.Equals(c.ToString(), name, StringComparison.OrdinalIgnoreCase)) ?? fallback;
+
+    private static bool IsBlank(BoardRow r, BoardColumn column) => column switch
+    {
+        BoardColumn.Sell => r.Sell is null,
+        BoardColumn.Tax => r.Tax is null,
+        BoardColumn.Net => r.Net is null,
+        BoardColumn.Cost => r.Cost is null,
+        BoardColumn.Profit => r.Profit is null,
+        BoardColumn.Margin => r.MarginPercent is null,
+        BoardColumn.HomeSalesPerDay => r.HomeSalesPerDay is null,
+        BoardColumn.DcSalesPerDay => r.DcSalesPerDay is null,
+        BoardColumn.HomeAverageSale => r.HomeAverageSale is null,
+        BoardColumn.Ingredients => r.Ingredients is null,
+        BoardColumn.DataAge => r.DataAge is null,
+        _ => false,
+    };
+
+    // Only called for rows that are not blank in the column, so the .Value reads are safe.
+    private static Comparison<BoardRow> Compare(BoardColumn column) => column switch
+    {
+        BoardColumn.Name => (a, b) => TableSort.CompareText(a.Name, b.Name),
+        BoardColumn.Quality => (a, b) => a.Quality.CompareTo(b.Quality),
+        BoardColumn.Sell => (a, b) => a.Sell!.Value.CompareTo(b.Sell!.Value),
+        BoardColumn.Tax => (a, b) => a.Tax!.Value.CompareTo(b.Tax!.Value),
+        BoardColumn.Net => (a, b) => a.Net!.Value.CompareTo(b.Net!.Value),
+        BoardColumn.Cost => (a, b) => a.Cost!.Value.CompareTo(b.Cost!.Value),
+        BoardColumn.Profit => (a, b) => a.Profit!.Value.CompareTo(b.Profit!.Value),
+        BoardColumn.Margin => (a, b) => a.MarginPercent!.Value.CompareTo(b.MarginPercent!.Value),
+        BoardColumn.HomeSalesPerDay => (a, b) => a.HomeSalesPerDay!.Value.CompareTo(b.HomeSalesPerDay!.Value),
+        BoardColumn.DcSalesPerDay => (a, b) => a.DcSalesPerDay!.Value.CompareTo(b.DcSalesPerDay!.Value),
+        BoardColumn.HomeAverageSale => (a, b) => a.HomeAverageSale!.Value.CompareTo(b.HomeAverageSale!.Value),
+        BoardColumn.Ingredients => (a, b) => a.Ingredients!.Value.CompareTo(b.Ingredients!.Value),
+        BoardColumn.Steps => (a, b) => a.Steps.CompareTo(b.Steps),
+        BoardColumn.Job => (a, b) => TableSort.CompareText(a.CraftJob, b.CraftJob),
+        BoardColumn.Level => (a, b) => a.Level.CompareTo(b.Level),
+        BoardColumn.DataAge => (a, b) => a.DataAge!.Value.CompareTo(b.DataAge!.Value),
+        BoardColumn.Flags => (a, b) => ((int)a.Flags).CompareTo((int)b.Flags),
+        _ => (_, _) => 0,
+    };
+}

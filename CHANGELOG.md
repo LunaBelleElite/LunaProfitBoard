@@ -1,0 +1,49 @@
+# Changelog
+
+## 0.12.0.0 - 2026-12-07
+
+- The right-click menu and the copy buttons are simpler.
+
+## 0.11.0.1 - 2026-12-07
+
+- The `/lpb` help line now simply says it opens or closes the board.
+
+## 0.11.0.0 - 2026-12-07
+
+- **Send a row to Luna Shopping List** from the right-click menu. **Export to Luna Shopping List** makes a new list named after the item, and **Add to existing LSL list** drops it into one of your lists.
+- The amount is the row's Crafts if it's ticked, otherwise 1, times what one craft makes.
+- Needs Luna Shopping List 1.2.0.0 or newer. Without it, both entries are greyed out and the tooltip says why.
+
+## 0.10.0.0 - 2026-12-07
+
+- **Buy materials from** is a new dropdown. **My region**, the default, prices materials at the cheapest unit price in your own data center, as before.
+- **All data centers** also checks the data centers you can travel to and uses the cheapest unit price across them. It needs Data Center Travel. Aether adds Chaos and Materia, Chaos adds Aether and Materia, Elemental adds Materia, and Materia adds none.
+- It sends one more set of requests per extra data center, for ingredients only, and the summary line counts them. Selling prices stay on your home world, and the table shows only the cost, not where it came from.
+- The setting is remembered between sessions.
+
+## 0.9.1.0 - 2026-12-07
+
+- **Right-click menu** on any table row: Copy item name and Open on Universalis.
+
+## 0.9.0.0 - 2026-12-06
+
+- **No job needed.** Job and category are both optional.
+- New Category, Job and Show dropdowns, a home world line and a **+ Add filter** menu for recipe level, item name and the two hide switches.
+- **Search prices** replaces the Refresh button.
+- A search now prices at most 100 ids, ingredients included, starting with the highest recipe level. **Fetch all** asks first.
+- A line under the controls says how many items and requests a search will take.
+- Prices fetched in the last 15 minutes are reused, and requests to Universalis are spaced 200 ms apart.
+- The table fills the window height, and the window can be resized.
+
+## 0.8.0.0 - 2026-12-06
+
+- **Prices load.** Search prices now reads Universalis's reply. A missing price shows as no data, not 0.
+- Items that can't be sold on the market board are left out.
+
+## 0.7.0.0 - 2026-12-06
+
+- **The board window**, opened with `/lpb`. It has a sortable table and remembers your filters and sort.
+- Four category presets: Glamour, Potions, Food and Housing.
+- Hide switches for master-book and expert recipes.
+- **Copy Teamcraft link**, with a crafts quantity for each ticked row.
+- Profit counts the 5% tax on both selling and buying. Flags mark thin sales, old data and price spikes.

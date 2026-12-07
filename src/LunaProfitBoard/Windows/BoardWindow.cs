@@ -1,0 +1,662 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using Dalamud.Utility;
+using Dalamud.Interface.Windowing;
+using LunaProfitBoard.Core.Contracts;
+using LunaProfitBoard.Core.Models;
+using LunaProfitBoard.Core.Services;
+
+namespace LunaProfitBoard.Windows;
+
+/// <summary>
+/// The profit board: the search controls, the summary line, Search prices, the sortable table and the export buttons. Drawing only:
+/// every decision that can be tested (filters, wording, the top cut, when to recount) is in <see cref="SearchBuilder"/>,
+/// <see cref="SearchText"/> and <see cref="SummaryDebounce{TKey}"/>, and the scans, network and cost work run in
+/// <see cref="RefreshController"/> on background tasks.
+/// </summary>
+internal sealed class BoardWindow : Window
+{
+    private const int FirstDataColumn = 1;
+    private static readonly TimeSpan SummaryDelay = TimeSpan.FromMilliseconds(350);
+
+    private static readonly Vector4 Red = new(1f, 0.35f, 0.35f, 1f);
+    private static readonly Vector4 Amber = new(1f, 0.75f, 0.2f, 1f);
+    private static readonly BoardColumn[] Columns = Enum.GetValues<BoardColumn>();
+
+    /// <summary>Everything the summary line depends on. Equal keys give the same summary.</summary>
+    private sealed record SummaryKey(SearchControls Controls, uint WorldId, long ResultVersion);
+
+    private readonly Configuration config;
+    private readonly RefreshController controller;
+    private readonly IWorldData worlds;
+
+    // Draw-thread state only.
+    private SearchControls controls;
+    private readonly SummaryDebounce<SummaryKey> debounce = new(SummaryDelay);
+    private bool confirmFetchAll;
+    private bool dirty;
+    private BoardColumn sortColumn;
+    private bool sortDescending;
+    private readonly HashSet<(uint Recipe, Quality Quality)> ticked = new();
+    private readonly Dictionary<(uint Recipe, Quality Quality), int> quantities = new();
+    private string exportNote = "";
+    private bool exportNoteIsError;
+    private long shownVersion = -1;
+
+    // Row menu: Luna Shopping List, checked through the session at most every few seconds while the menu is open.
+    private readonly LslSession lsl;
+
+    // The displayed rows, rebuilt only when one of the inputs below changes.
+    private ResultView shown = new([], 0);
+    private long cacheVersion = -1;
+    private SearchControls? cacheControls;
+    private bool cacheDescending;
+    private BoardColumn cacheColumn;
+
+    internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl)
+        : base("Luna Profit Board###LunaProfitBoardMain")
+    {
+        this.config = config;
+        this.controller = controller;
+        this.worlds = worlds;
+        this.lsl = lsl;
+        // Resizable, like every window of this plugin: no resize-blocking flag, a first-use size, a minimum and a large maximum.
+        Size = new Vector2(1150, 700);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = new Vector2(720, 420),
+            MaximumSize = new Vector2(10000, 10000),
+        };
+        sortColumn = BoardSort.ParseColumn(config.SortColumn, BoardColumn.Profit);
+        sortDescending = config.SortDescending;
+        controls = SearchBuilder.Normalize(new SearchControls(
+            config.CategoryKey, config.JobName, config.ShowTop,
+            config.LevelRangeOn, config.MinLevel, config.MaxLevel,
+            config.HideMasterBook, config.HideExpert,
+            config.NameFilterOn, config.NameContains, config.ForceRefresh, config.MaterialScope));
+    }
+
+    public override void OnOpen() => controller.LoadOptions();
+
+    public override void OnClose() => FlushUnsaved();
+
+    /// <summary>Writes the settings if a change is still waiting.</summary>
+    public void FlushUnsaved()
+    {
+        if (!dirty) return;
+        dirty = false;
+        config.Save();
+    }
+
+    /// <summary>Takes new controls, copies them into the saved settings and marks them for saving.</summary>
+    private void Apply(SearchControls next)
+    {
+        if (next == controls) return;
+        controls = next;
+        config.CategoryKey = next.CategoryKey;
+        config.JobName = next.JobName;
+        config.ShowTop = next.ShowTop;
+        config.LevelRangeOn = next.LevelRangeOn;
+        config.MinLevel = next.MinLevel;
+        config.MaxLevel = next.MaxLevel;
+        config.HideMasterBook = next.HideMasterBook;
+        config.HideExpert = next.HideExpert;
+        config.NameFilterOn = next.NameOn;
+        config.NameContains = next.NameContains;
+        config.ForceRefresh = next.ForceRefresh;
+        config.MaterialScope = next.MaterialScope;
+        dirty = true;
+    }
+
+    public override void Draw()
+    {
+        var snap = controller.Snapshot;
+        // The home world is read here, on the game thread, and handed to the background tasks inside each request.
+        var home = worlds.HomeWorld;
+
+        if (home is null)
+            ImGui.TextColored(Amber, SearchText.WorldLine(home));
+        else
+            ImGui.TextUnformatted(SearchText.WorldLine(home));
+        ImGui.Spacing();
+
+        DrawControls(snap, home);
+        ImGui.Separator();
+        DrawExport(snap);
+        DrawTable(snap);
+
+        // Settings are written once the mouse is released, not on every step of a slider drag.
+        if (dirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+            FlushUnsaved();
+    }
+
+    private void DrawControls(RefreshSnapshot snap, WorldInfo? home)
+    {
+        var running = snap.Phase is RefreshPhase.Preparing or RefreshPhase.Fetching;
+        var options = snap.Options;
+        if (options is null)
+        {
+            if (snap.OptionsLoading)
+                ImGui.TextDisabled("Reading jobs and categories from the game data...");
+            else
+            {
+                ImGui.TextColored(Red, snap.OptionsError.Length > 0 ? snap.OptionsError : "The job and category lists are not loaded.");
+                if (ImGui.Button("Try again###optionsRetry"))
+                    controller.LoadOptions();
+            }
+            return;
+        }
+
+        // The summary is recounted in the background shortly after the controls stop changing, never per frame on this thread.
+        // How many rows are shown does not change what a search will do, so it is left out of the key.
+        var key = home is null ? null : new SummaryKey(controls with { ShowTop = SearchBuilder.DefaultShowTop }, home.Id, snap.ResultVersion);
+        if (key is not null && !running && debounce.Poll(key, DateTimeOffset.UtcNow))
+            controller.RequestSummary(SearchBuilder.ToRequest(controls, options, home!, DateTimeOffset.Now, config.FetchCap), debounce.Stamp);
+        var summaryCurrent = key is not null && debounce.IsCurrent(key, snap.SummaryStamp);
+        var summary = summaryCurrent ? snap.Summary : null;
+
+        DrawMainRow(snap, home, options, running, summary);
+        DrawAddedFilters();
+        DrawSummary(snap, home, options, running, key is not null && summaryCurrent, summary);
+        DrawResultLine(snap);
+    }
+
+    private void DrawMainRow(RefreshSnapshot snap, WorldInfo? home, FilterOptions options, bool running, SearchSummary? summary)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var next = controls;
+
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Category");
+        ImGui.SameLine();
+        var choices = SearchBuilder.CategoryChoices(options.Categories);
+        var chosen = SearchBuilder.CategoryFor(controls.CategoryKey, choices);
+        ImGui.SetNextItemWidth(200f * scale);
+        if (ImGui.BeginCombo("##category", chosen.Label, ImGuiComboFlags.HeightLarge))
+        {
+            foreach (var choice in choices)
+            {
+                ImGui.PushID(choice.Key);
+                if (ImGui.Selectable(choice.Label, choice.Key == chosen.Key))
+                    next = next with { CategoryKey = choice.Key };
+                ImGui.PopID();
+            }
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        ImGui.TextUnformatted("Job");
+        ImGui.SameLine();
+        var jobLabel = options.Jobs.Any(j => j.Name == controls.JobName) ? controls.JobName : "Any job";
+        ImGui.SetNextItemWidth(140f * scale);
+        if (ImGui.BeginCombo("##job", jobLabel))
+        {
+            if (ImGui.Selectable("Any job", jobLabel == "Any job"))
+                next = next with { JobName = "" };
+            foreach (var job in options.Jobs)
+            {
+                ImGui.PushID(job.Name);
+                if (ImGui.Selectable(job.Name, job.Name == jobLabel))
+                    next = next with { JobName = job.Name };
+                ImGui.PopID();
+            }
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        ImGui.TextUnformatted("Show top");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(70f * scale);
+        if (ImGui.BeginCombo("##top", controls.ShowTop.ToString()))
+        {
+            foreach (var count in SearchBuilder.ShowTopChoices)
+            {
+                if (ImGui.Selectable(count.ToString(), count == controls.ShowTop))
+                    next = next with { ShowTop = count };
+            }
+            ImGui.EndCombo();
+        }
+
+        ImGui.SameLine();
+        ImGui.TextUnformatted(SearchText.BuyMaterialsFrom);
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(150f * scale);
+        if (ImGui.BeginCombo("##materialScope", SearchText.MaterialScopeLabel(controls.MaterialScope)))
+        {
+            foreach (var scope in Enum.GetValues<MaterialScope>())
+            {
+                if (ImGui.Selectable(SearchText.MaterialScopeLabel(scope), scope == controls.MaterialScope))
+                    next = next with { MaterialScope = scope };
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(SearchText.MaterialScopeTooltip(scope, home?.DataCenter));
+            }
+            ImGui.EndCombo();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(SearchText.MaterialScopeTooltip(controls.MaterialScope, home?.DataCenter));
+
+        ImGui.SameLine();
+        var problem = SearchBuilder.Problem(home, true);
+        ImGui.BeginDisabled(running || !SearchBuilder.CanSearch(problem, summary));
+        if (ImGui.Button("Search prices###search") && home is not null)
+            controller.Search(SearchBuilder.ToRequest(controls, options, home, DateTimeOffset.Now, config.FetchCap));
+        ImGui.EndDisabled();
+
+        ImGui.SameLine();
+        if (ImGui.Button("+ Add filter###addFilter"))
+            ImGui.OpenPopup("addFilterPopup");
+        if (ImGui.BeginPopup("addFilterPopup"))
+        {
+            ImGui.TextDisabled("Add a filter");
+            foreach (var kind in Enum.GetValues<OptionalFilter>())
+            {
+                var active = SearchBuilder.IsActive(next, kind);
+                ImGui.BeginDisabled(active);
+                if (ImGui.Selectable(FilterMenuLabel(kind) + "###add" + kind))
+                    next = SearchBuilder.Add(next, kind);
+                ImGui.EndDisabled();
+            }
+            ImGui.EndPopup();
+        }
+
+        if (problem is not null)
+            ImGui.TextColored(Amber, problem);
+
+        Apply(next);
+    }
+
+    private static string FilterMenuLabel(OptionalFilter kind) => kind switch
+    {
+        OptionalFilter.LevelRange => "Recipe level range",
+        OptionalFilter.HideMasterBook => "Hide master-book recipes",
+        OptionalFilter.HideExpert => "Hide expert recipes",
+        OptionalFilter.NameContains => "Item name contains",
+        _ => "Ignore recent prices (force refresh)",
+    };
+
+    /// <summary>One row per added filter, each with a small x that removes it and clears what was typed into it.</summary>
+    private void DrawAddedFilters()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var next = controls;
+        foreach (var kind in Enum.GetValues<OptionalFilter>())
+        {
+            if (!SearchBuilder.IsActive(controls, kind))
+                continue;
+
+            ImGui.PushID("filter" + kind);
+            if (ImGui.SmallButton("x###remove"))
+                next = SearchBuilder.Remove(next, kind);
+            ImGui.SameLine();
+            switch (kind)
+            {
+                case OptionalFilter.LevelRange:
+                    ImGui.TextUnformatted("Recipe level from");
+                    ImGui.SameLine();
+                    var min = controls.MinLevel;
+                    ImGui.SetNextItemWidth(80f * scale);
+                    if (ImGui.InputInt("##min", ref min, 0, 0))
+                        next = next with { MinLevel = min };
+                    ImGui.SameLine();
+                    ImGui.TextUnformatted("to");
+                    ImGui.SameLine();
+                    var max = controls.MaxLevel;
+                    ImGui.SetNextItemWidth(80f * scale);
+                    if (ImGui.InputInt("##max", ref max, 0, 0))
+                        next = next with { MaxLevel = max };
+                    break;
+
+                case OptionalFilter.NameContains:
+                    ImGui.TextUnformatted("Item name contains");
+                    ImGui.SameLine();
+                    var name = controls.NameContains;
+                    ImGui.SetNextItemWidth(240f * scale);
+                    if (ImGui.InputText("##name", ref name, 64))
+                        next = next with { NameContains = name };
+                    break;
+
+                default:
+                    ImGui.TextUnformatted(FilterMenuLabel(kind));
+                    break;
+            }
+            ImGui.PopID();
+        }
+        Apply(next);
+    }
+
+    private void DrawSummary(RefreshSnapshot snap, WorldInfo? home, FilterOptions options, bool running, bool summaryCurrent, SearchSummary? summary)
+    {
+        if (running)
+        {
+            if (snap.Phase == RefreshPhase.Preparing)
+                ImGui.TextUnformatted("Looking up the recipes...");
+            else
+            {
+                ImGui.TextUnformatted(SearchText.ProgressText(snap.RequestsDone, snap.RequestCount));
+                if (snap.RequestCount > 0)
+                {
+                    var fraction = Math.Clamp((float)snap.RequestsDone / snap.RequestCount, 0f, 1f);
+                    ImGui.ProgressBar(fraction, new Vector2(320f * ImGuiHelpers.GlobalScale, 0), $"{snap.RequestsDone} / {snap.RequestCount} requests");
+                    ImGui.SameLine();
+                }
+            }
+            if (ImGui.Button("Cancel###cancel"))
+                controller.Cancel();
+            confirmFetchAll = false;
+        }
+        else if (home is not null)
+        {
+            if (summaryCurrent && snap.SummaryError.Length > 0)
+                ImGui.TextColored(Red, snap.SummaryError);
+            else if (summary is null)
+                ImGui.TextDisabled(SearchText.Counting);
+            else
+            {
+                if (summary.NothingMatches)
+                    ImGui.TextColored(Amber, SearchText.SummaryLine(summary));
+                else
+                    ImGui.TextUnformatted(SearchText.SummaryLine(summary));
+
+                if (summary.IsCapped && !summary.NothingMatches)
+                {
+                    ImGui.SameLine();
+                    if (ImGui.Button(SearchText.FetchAllLabel(summary) + "###fetchAll"))
+                        confirmFetchAll = true;
+                }
+            }
+
+            // The question is about the summary shown now; if the controls moved on, it no longer applies.
+            if (confirmFetchAll && summary is { IsCapped: true, NothingMatches: false })
+            {
+                ImGui.PushTextWrapPos(0f);
+                ImGui.TextColored(Amber, SearchText.FetchAllConfirm(summary));
+                ImGui.PopTextWrapPos();
+                if (ImGui.Button("Yes, fetch all###fetchAllYes"))
+                {
+                    confirmFetchAll = false;
+                    controller.Search(SearchBuilder.ToRequest(controls, options, home, DateTimeOffset.Now, config.FetchCap, fetchAll: true));
+                }
+                ImGui.SameLine();
+                if (ImGui.Button("No###fetchAllNo"))
+                    confirmFetchAll = false;
+            }
+            else
+                confirmFetchAll = false;
+        }
+
+        if (snap.Message.Length > 0)
+        {
+            ImGui.PushTextWrapPos(0f);
+            if (snap.Phase == RefreshPhase.Failed)
+                ImGui.TextColored(Red, snap.Message);
+            else
+                ImGui.TextDisabled(snap.Message);
+            ImGui.PopTextWrapPos();
+        }
+    }
+
+    private static void DrawResultLine(RefreshSnapshot snap)
+    {
+        if (snap.Result is not { } result)
+            return;
+        ImGui.TextDisabled($"Last search: {result.Rows.Count:N0} priced rows from {result.ItemCount:N0} fetched items in {result.RequestCount:N0} requests; {result.ReusedItemCount:N0} items reused; {result.FailedItemIds.Count:N0} items came back without data.");
+        if (result.HistoryWarning is { Length: > 0 } warning)
+            ImGui.TextColored(Amber, "Price history: " + warning);
+    }
+
+    private void DrawExport(RefreshSnapshot snap)
+    {
+        var rows = RowsFor(snap);
+        var picks = rows
+            .Where(r => ticked.Contains((r.RecipeId, r.Quality)))
+            .Select(r => new ExportPick(r.RecipeId, QuantityOf(r)))
+            .ToList();
+
+        ImGui.BeginDisabled(picks.Count == 0);
+        if (ImGui.Button("Copy Teamcraft link###exportTeamcraft"))
+            ExportTeamcraft(snap, picks);
+        ImGui.SameLine();
+        if (ImGui.Button("Untick all###untick"))
+            ticked.Clear();
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        ImGui.TextDisabled($"{picks.Count:N0} ticked.");
+        if (exportNote.Length > 0)
+            ImGui.TextColored(exportNoteIsError ? Red : Amber, exportNote);
+    }
+
+    private int QuantityOf(BoardRow row) => quantities.GetValueOrDefault((row.RecipeId, row.Quality), 1);
+
+    private void ExportTeamcraft(RefreshSnapshot snap, IReadOnlyList<ExportPick> picks)
+    {
+        var selection = ExportSelection.Build(picks, id => snap.RecipesById.GetValueOrDefault(id));
+        var link = BoardExport.BuildTeamcraft(selection.Crafts);
+        if (link is null)
+            SetNote("Nothing to export.", true);
+        else
+        {
+            ImGui.SetClipboardText(link);
+            SetNote($"Copied a Teamcraft link for {selection.Crafts.Count:N0} crafts." + MissingText(selection), false);
+        }
+    }
+
+    private static string MissingText(ExportSelectionResult selection)
+        => selection.MissingRecipeIds.Count == 0 ? "" : $" {selection.MissingRecipeIds.Count:N0} ticked rows had no recipe and were left out.";
+
+    private void SetNote(string text, bool isError)
+    {
+        exportNote = text;
+        exportNoteIsError = isError;
+    }
+
+    /// <summary>The rows to show: hidden kinds dropped, then the best rows by the chosen sort. Rebuilt only when an input changed.</summary>
+    private IReadOnlyList<BoardRow> RowsFor(RefreshSnapshot snap)
+    {
+        if (snap.ResultVersion != shownVersion)
+        {
+            // A new result: ticks and quantities of the old rows no longer mean anything.
+            shownVersion = snap.ResultVersion;
+            ticked.Clear();
+            quantities.Clear();
+            exportNote = "";
+        }
+
+        if (cacheVersion != snap.ResultVersion || cacheControls != controls || cacheColumn != sortColumn || cacheDescending != sortDescending)
+        {
+            shown = SearchBuilder.View(snap.Result?.Rows ?? [], controls, sortColumn, !sortDescending);
+            cacheVersion = snap.ResultVersion;
+            cacheControls = controls;
+            cacheColumn = sortColumn;
+            cacheDescending = sortDescending;
+        }
+        return shown.Rows;
+    }
+
+    private void DrawTable(RefreshSnapshot snap)
+    {
+        var rows = RowsFor(snap);
+        if (snap.Result is null)
+        {
+            ImGui.TextDisabled("No board yet. Press Search prices.");
+            return;
+        }
+        ImGui.TextDisabled(SearchText.ShownLine(rows.Count, shown.Total));
+        if (rows.Count == 0)
+            return;
+
+        // Fill the rest of the window, so a taller window shows more lines.
+        var avail = ImGui.GetContentRegionAvail();
+        var outer = new Vector2(0f, Math.Max(avail.Y, 120f * ImGuiHelpers.GlobalScale));
+        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable
+            | ImGuiTableFlags.Sortable | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingFixedFit;
+        var open = ImGui.BeginTable("##board", Columns.Length + 2, flags, outer);
+        try
+        {
+            if (!open) return;
+            ImGui.TableSetupScrollFreeze(0, 1);
+            ImGui.TableSetupColumn("Export", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort);
+            foreach (var column in Columns)
+            {
+                var columnFlags = ImGuiTableColumnFlags.None;
+                if (column == BoardColumn.Name)
+                    columnFlags |= ImGuiTableColumnFlags.WidthFixed;
+                if (column == sortColumn)
+                {
+                    columnFlags |= ImGuiTableColumnFlags.DefaultSort;
+                    if (sortDescending)
+                        columnFlags |= ImGuiTableColumnFlags.PreferSortDescending;
+                }
+                ImGui.TableSetupColumn(RowFormat.Header(column), columnFlags, column == BoardColumn.Name ? 220f * ImGuiHelpers.GlobalScale : 0f);
+            }
+            ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort, 90f * ImGuiHelpers.GlobalScale);
+            ImGui.TableHeadersRow();
+            ReadSort();
+
+            foreach (var row in rows)
+                DrawRow(row, snap);
+        }
+        finally
+        {
+            if (open)
+                ImGui.EndTable();
+        }
+    }
+
+    /// <summary>Takes the column and direction the user clicked. The sort is applied to the cached rows on the next frame.</summary>
+    private void ReadSort()
+    {
+        var specs = ImGui.TableGetSortSpecs();
+        if (specs.IsNull || specs.SpecsCount < 1)
+            return;
+        var spec = specs.Specs;
+        var index = spec.ColumnIndex - FirstDataColumn;
+        if (index >= 0 && index < Columns.Length)
+        {
+            var column = Columns[index];
+            var descending = spec.SortDirection == ImGuiSortDirection.Descending;
+            if (column != sortColumn || descending != sortDescending)
+            {
+                sortColumn = column;
+                sortDescending = descending;
+                config.SortColumn = column.ToString();
+                config.SortDescending = descending;
+                dirty = true;
+            }
+        }
+        specs.SpecsDirty = false;
+    }
+
+    private void DrawRow(BoardRow row, RefreshSnapshot snap)
+    {
+        var key = (row.RecipeId, row.Quality);
+        ImGui.PushID(unchecked((int)(row.RecipeId * 2u + (row.Quality == Quality.Hq ? 1u : 0u))));
+        ImGui.TableNextRow();
+        var rightClicked = false;
+        ImGui.TableNextColumn();
+        rightClicked |= RightClickedCell();
+        var on = ticked.Contains(key);
+        if (ImGui.Checkbox("##tick", ref on))
+        {
+            if (on) ticked.Add(key);
+            else ticked.Remove(key);
+        }
+
+        foreach (var column in Columns)
+        {
+            ImGui.TableNextColumn();
+            rightClicked |= RightClickedCell();
+            var text = RowFormat.Cell(row, column);
+            if (column is BoardColumn.Profit or BoardColumn.Margin && (row.Profit ?? 0m) < 0m)
+                ImGui.TextColored(Red, text);
+            else
+                ImGui.TextUnformatted(text);
+
+            if (column == BoardColumn.Flags && row.Flags != RowFlags.None && ImGui.IsItemHovered())
+                ImGui.SetTooltip(RowFormat.FlagTooltip(row.Flags));
+            else if (column == BoardColumn.Name && (row.IsMasterBook || row.IsExpert) && ImGui.IsItemHovered())
+                ImGui.SetTooltip(row.IsMasterBook && row.IsExpert ? "Needs a master book and is an expert recipe."
+                    : row.IsMasterBook ? "Needs a master recipe book." : "An expert recipe.");
+        }
+
+        ImGui.TableNextColumn();
+        rightClicked |= RightClickedCell();
+        if (on)
+        {
+            var quantity = QuantityOf(row);
+            ImGui.SetNextItemWidth(-1f);
+            if (ImGui.InputInt("##crafts", ref quantity, 1, 10))
+                quantities[key] = ExportSelection.Clamp(quantity);
+        }
+
+        if (rightClicked)
+            ImGui.OpenPopup(RowMenuId);
+        DrawRowMenu(row, snap);
+        ImGui.PopID();
+    }
+
+    private const string RowMenuId = "rowMenu";
+
+    /// <summary>The two Luna Shopping List entries. Every decision and every call's error handling is in <see cref="LslSession"/>.</summary>
+    private void DrawLslEntries(BoardRow row, RefreshSnapshot snap)
+    {
+        lsl.Poll(DateTimeOffset.UtcNow);
+        var tooltip = LslBridge.Tooltip(lsl.Availability);
+        var ready = tooltip is null;
+        // Finished items: the Crafts quantity of a ticked row (1 otherwise) times the recipe yield.
+        var crafts = ticked.Contains((row.RecipeId, row.Quality)) ? QuantityOf(row) : (int?)null;
+        var quantity = LslBridge.GoalQuantity(crafts, snap.RecipesById.GetValueOrDefault(row.RecipeId)?.Yield ?? 1);
+
+        if (ImGui.MenuItem(LslBridge.ExportLabel, string.Empty, false, ready))
+            ShowLsl(lsl.ExportNew(row.Name, row.ItemId, quantity));
+        if (tooltip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(tooltip);
+
+        if (ImGui.BeginMenu(LslBridge.AddLabel, ready))
+        {
+            if (lsl.Lists.Count == 0)
+                ImGui.MenuItem(LslBridge.NoListsLabel, string.Empty, false, false);
+            foreach (var list in lsl.Lists)
+            {
+                ImGui.PushID(list.Id);
+                if (ImGui.MenuItem(list.Name.Length > 0 ? list.Name : list.Id))
+                    ShowLsl(lsl.AddToList(list, row.Name, row.ItemId, quantity));
+                ImGui.PopID();
+            }
+            ImGui.EndMenu();
+        }
+        if (tooltip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(tooltip);
+    }
+
+    private void ShowLsl(LslOutcome outcome) => SetNote(outcome.Text, !outcome.Ok);
+
+    /// <summary>True when the right mouse button was released over the cell whose start is the cursor. Reads only the mouse and the cell box, so it never touches the tick or the sort.</summary>
+    private static bool RightClickedCell()
+    {
+        var start = ImGui.GetCursorScreenPos();
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeightWithSpacing());
+        return ImGui.IsWindowHovered() && ImGui.IsMouseReleased(ImGuiMouseButton.Right)
+            && ImGui.IsMouseHoveringRect(start, start + size);
+    }
+
+    /// <summary>The popup of one row: copy the name, open the item on Universalis, send it to Luna Shopping List.</summary>
+    private void DrawRowMenu(BoardRow row, RefreshSnapshot snap)
+    {
+        if (!ImGui.BeginPopup(RowMenuId))
+            return;
+
+        if (ImGui.MenuItem("Copy item name"))
+            ImGui.SetClipboardText(RowMenu.CopyName(row));
+
+        if (ImGui.MenuItem("Open on Universalis"))
+            Util.OpenLink(RowMenu.UniversalisUrl(row.ItemId));
+
+        ImGui.Separator();
+        DrawLslEntries(row, snap);
+
+        ImGui.EndPopup();
+    }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
+    <Author>LunaBelleElite</Author>
+    <Name>Luna Profit Board</Name>
+    <Punchline>Shows which crafts are easy and make profit.</Punchline>
+    <Description>Shows which crafts are easy to make and worth selling, with current prices from Universalis. Open it with /lpb, filter the list, sort the table, and export what you pick to Teamcraft or Luna Shopping List.</Description>
+    <RepoUrl>https://github.com/LunaBelleElite/LunaProfitBoard</RepoUrl>
+    <Tags>crafting;market;profit</Tags>
+    <RootNamespace>LunaProfitBoard</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LunaProfitBoard.Core\LunaProfitBoard.Core.csproj" />
+  </ItemGroup>
+</Project>
