@@ -15,7 +15,7 @@ public static class SearchBuilder
     /// <summary>The counts the "Show top" dropdown offers.</summary>
     public static readonly IReadOnlyList<int> ShowTopChoices = [10, 30, 50, 100];
 
-    private const string PresetPrefix = "preset:";
+    internal const string PresetPrefix = "preset:";
     private const string CategoryPrefix = "cat:";
     private const int LowestLevel = 1;
     private const int HighestLevel = 999;

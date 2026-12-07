@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0.0 - 2026-12-07
+
+- Hover a column header, a dropdown, a filter or a button and it tells you what it's for. The presets in Category list which market categories they search.
+- Reporting a bug or asking for a feature now goes through a short form on GitHub, and there's a Discord link if you'd rather chat.
+
 ## 0.12.0.0 - 2026-12-07
 
 - The right-click menu and the copy buttons are simpler.

@@ -1,0 +1,133 @@
+using LunaProfitBoard.Core.Models;
+using LunaProfitBoard.Core.Services;
+
+namespace LunaProfitBoard.Core.Tests;
+
+/// <summary>
+/// The hover text on the board's column headers and controls. The literals are pinned on purpose: each sentence was checked
+/// against the code that computes the figure, so a change here should be a deliberate edit.
+/// </summary>
+public class TooltipTextTests
+{
+    [Theory]
+    [InlineData(BoardColumn.Name, "The item the recipe makes. [master book] means it needs a master recipe book, and [expert] means it is an expert recipe. Right-click a row for more options.")]
+    [InlineData(BoardColumn.Quality, "NQ or HQ. An item that can be high quality gets a second row priced from HQ sales; both rows use the same material cost.")]
+    [InlineData(BoardColumn.Sell, "The price you would list at: one gil under the cheapest listing of this quality on your home world. With no listing, the home world's average sale price is used instead.")]
+    [InlineData(BoardColumn.Tax, "The 5% market tax taken from the sale, rounded up to a whole gil.")]
+    [InlineData(BoardColumn.Net, "What you keep from one sale: Sell minus Tax.")]
+    [InlineData(BoardColumn.Cost, "What it costs to make one. Each material is bought at its cheapest NQ or HQ listing, in your data center or wherever Buy materials from allows, plus the 5% buyer's tax, or crafted instead when that is cheaper. A recipe that makes more than one is divided by the amount it makes.")]
+    [InlineData(BoardColumn.Profit, "Net minus Cost: what you earn on each one sold. Red when you would lose gil.")]
+    [InlineData(BoardColumn.Margin, "Profit as a percent of Net, the gil you keep after tax. Red when you would lose gil.")]
+    [InlineData(BoardColumn.HomeSalesPerDay, "About how many of this quality sell per day on your home world.")]
+    [InlineData(BoardColumn.DcSalesPerDay, "About how many of this quality sell per day across your whole data center.")]
+    [InlineData(BoardColumn.HomeAverageSale, "The average price this quality has sold for on your home world.")]
+    [InlineData(BoardColumn.Ingredients, "How many different items you need to buy, including for parts you craft yourself. Crystals are not counted, and neither are amounts.")]
+    [InlineData(BoardColumn.Steps, "How many different recipes you craft: this one, plus each part that is crafted because that is cheaper than buying it or it cannot be bought.")]
+    [InlineData(BoardColumn.Job, "The crafting job that makes this recipe.")]
+    [InlineData(BoardColumn.Level, "The recipe's level.")]
+    [InlineData(BoardColumn.DataAge, "How long ago this item's prices on your home world were last uploaded to Universalis, as of your last search. Old data may no longer be right.")]
+    [InlineData(BoardColumn.Flags, "Warnings about this row, such as few sales, old data or a price spike. Hover a row's flags to see what each one means.")]
+    public void Each_column_header_explains_its_figure(BoardColumn column, string expected)
+        => Assert.Equal(expected, RowFormat.HeaderTooltip(column));
+
+    [Fact]
+    public void Every_column_has_its_own_non_empty_header_tooltip()
+    {
+        var texts = Enum.GetValues<BoardColumn>().Select(RowFormat.HeaderTooltip).ToList();
+
+        Assert.All(texts, t => Assert.False(string.IsNullOrWhiteSpace(t)));
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+    }
+
+    [Fact]
+    public void The_tick_and_crafts_headers_have_tooltips()
+    {
+        Assert.Equal("Tick a row to include it in Copy Teamcraft link and to set how many to craft.", RowFormat.ExportHeaderTooltip);
+        Assert.Equal("How many times to craft a ticked row. Copy Teamcraft link and Luna Shopping List use this, times the amount the recipe makes.", RowFormat.CraftsHeaderTooltip);
+    }
+
+    [Theory]
+    [InlineData(100, "Gets current prices from Universalis for the matching items and their materials. Up to 100 prices per search, materials included, highest recipe level first; prices fetched in the last 15 minutes are reused and do not count.")]
+    [InlineData(250, "Gets current prices from Universalis for the matching items and their materials. Up to 250 prices per search, materials included, highest recipe level first; prices fetched in the last 15 minutes are reused and do not count.")]
+    public void The_search_button_names_the_fetch_cap_it_was_given(int cap, string expected)
+        => Assert.Equal(expected, SearchText.SearchButtonTooltip(cap));
+
+    [Theory]
+    [InlineData(OptionalFilter.LevelRange, "Only recipes whose level is between these two numbers, both included.")]
+    [InlineData(OptionalFilter.NameContains, "Only items whose name contains this text. Capital letters do not matter.")]
+    [InlineData(OptionalFilter.HideMasterBook, "Leaves out recipes that need a master recipe book. They are left out before choosing what to price, so the price limit is not spent on them.")]
+    [InlineData(OptionalFilter.HideExpert, "Leaves out expert recipes. They are left out before choosing what to price, so the price limit is not spent on them.")]
+    [InlineData(OptionalFilter.ForceRefresh, "Fetches every price fresh instead of reusing prices from the last 15 minutes. This can mean more requests to Universalis.")]
+    public void Each_optional_filter_explains_itself(OptionalFilter kind, string expected)
+        => Assert.Equal(expected, SearchText.FilterTooltip(kind));
+
+    [Fact]
+    public void Every_optional_filter_has_a_tooltip()
+        => Assert.All(Enum.GetValues<OptionalFilter>(), k => Assert.False(string.IsNullOrWhiteSpace(SearchText.FilterTooltip(k))));
+
+    private static readonly IReadOnlyList<CategoryOption> Available = [new(1, "Medicine"), new(2, "Meals")];
+
+    [Fact]
+    public void Any_category_says_it_searches_every_craftable_market_item()
+        => Assert.Equal("Every craftable item that can be sold on the market board.",
+            SearchText.CategoryChoiceTooltip(new CategoryChoice(SearchBuilder.AnyCategoryKey, "Any category"), Available));
+
+    [Fact]
+    public void A_preset_lists_the_market_categories_it_searches()
+        => Assert.Equal("Searches these market categories: Head, Body, Hands, Legs, Feet, Necklaces, Earrings, Bracelets, Rings.",
+            SearchText.CategoryChoiceTooltip(new CategoryChoice("preset:Glamour", "Glamour"), [new(3, "Head")]));
+
+    [Fact]
+    public void A_preset_that_matches_nothing_says_it_finds_nothing()
+        => Assert.Equal("Searches these market categories: Head, Body, Hands, Legs, Feet, Necklaces, Earrings, Bracelets, Rings. None of them were found in the game data, so this finds nothing.",
+            SearchText.CategoryChoiceTooltip(new CategoryChoice("preset:Glamour", "Glamour (no matching categories)"), Available));
+
+    [Fact]
+    public void Every_preset_entry_of_the_dropdown_gets_its_own_tooltip()
+    {
+        var presets = SearchBuilder.CategoryChoices(Available).Where(c => c.Key.StartsWith("preset:", StringComparison.Ordinal)).ToList();
+
+        Assert.Equal(4, presets.Count);
+        Assert.Equal("Searches these market categories: Medicine.", SearchText.CategoryChoiceTooltip(presets.Single(c => c.Key == "preset:Potions"), Available));
+        Assert.Equal("Searches these market categories: Meals.", SearchText.CategoryChoiceTooltip(presets.Single(c => c.Key == "preset:Food"), Available));
+        Assert.Equal(4, presets.Select(c => SearchText.CategoryChoiceTooltip(c, Available)).Distinct().Count());
+    }
+
+    [Fact]
+    public void A_single_category_names_itself()
+        => Assert.Equal("Only items in the Medicine market category.",
+            SearchText.CategoryChoiceTooltip(new CategoryChoice("cat:1", "Medicine"), Available));
+
+    [Fact]
+    public void The_fixed_control_tooltips_say_what_each_control_does()
+    {
+        Assert.Equal("Which market board category to search. Any category searches every craftable item that can be sold on the market board.", SearchText.CategoryTooltip);
+        Assert.Equal("Only recipes for this job, at every level. Parts can then only be crafted with this job's recipes; the rest are bought. Any job allows every job, which can make the search much bigger.", SearchText.JobTooltip);
+        Assert.Equal("Recipes for every crafting job, and parts can be crafted by any job. This can make the search much bigger.", SearchText.AnyJobTooltip);
+        Assert.Equal("How many rows the table shows, from the top of the current sort. It does not change what is searched.", SearchText.ShowTopTooltip);
+        Assert.Equal("Add another filter: a recipe level range, part of the item name, hiding master-book or expert recipes, or ignoring recent prices.", SearchText.AddFilterTooltip);
+        Assert.Equal("Remove this filter and clear what you typed.", SearchText.RemoveFilterTooltip);
+        Assert.Equal("Price every matching item, not just the top ones. You are asked to confirm first, since it can take many requests.", SearchText.FetchAllTooltip);
+        Assert.Equal("Copies a Teamcraft list link with the ticked items, using each row's Crafts amount. Only the ticked items go in, not their materials.", SearchText.CopyTeamcraftTooltip);
+        Assert.Equal("Clears every tick.", SearchText.UntickAllTooltip);
+    }
+
+    // The window cannot run under test, so this is a text guard: the header row is drawn by hand (ImGui's own header row has no
+    // hook for hover text), and each header asks Core for its tooltip.
+    [Fact]
+    public void The_board_window_draws_its_own_header_row_with_tooltips()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !(dir.GetFiles("*.sln").Length > 0 && Directory.Exists(Path.Combine(dir.FullName, "src"))))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var text = File.ReadAllText(Path.Combine(dir.FullName, "src", "LunaProfitBoard", "Windows", "BoardWindow.cs"));
+
+        Assert.DoesNotContain("TableHeadersRow()", text);
+        Assert.Contains("TableNextRow(ImGuiTableRowFlags.Headers", text);
+        Assert.Contains("ImGui.TableHeader(", text);
+        Assert.Contains("RowFormat.HeaderTooltip(", text);
+        Assert.Contains("RowFormat.ExportHeaderTooltip", text);
+        Assert.Contains("RowFormat.CraftsHeaderTooltip", text);
+    }
+}

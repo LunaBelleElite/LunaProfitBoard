@@ -32,6 +32,75 @@ public static class SearchText
             + (names.Count == 0 ? "none for your data center" : string.Join(", ", names)) + ".";
     }
 
+    /// <summary>Hover text of the closed category dropdown.</summary>
+    public const string CategoryTooltip = "Which market board category to search. " + AnyCategoryText;
+
+    private const string AnyCategoryText = "Any category searches every craftable item that can be sold on the market board.";
+
+    /// <summary>Hover text of the closed job dropdown.</summary>
+    public const string JobTooltip = "Only recipes for this job, at every level. Parts can then only be crafted with this job's recipes; the rest are bought. Any job allows every job, which can make the search much bigger.";
+
+    /// <summary>Hover text of the "Any job" entry.</summary>
+    public const string AnyJobTooltip = "Recipes for every crafting job, and parts can be crafted by any job. This can make the search much bigger.";
+
+    /// <summary>Hover text of the show-top dropdown.</summary>
+    public const string ShowTopTooltip = "How many rows the table shows, from the top of the current sort. It does not change what is searched.";
+
+    /// <summary>Hover text of the "+ Add filter" button.</summary>
+    public const string AddFilterTooltip = "Add another filter: a recipe level range, part of the item name, hiding master-book or expert recipes, or ignoring recent prices.";
+
+    /// <summary>Hover text of the x that removes an added filter.</summary>
+    public const string RemoveFilterTooltip = "Remove this filter and clear what you typed.";
+
+    /// <summary>Hover text of the fetch-all button.</summary>
+    public const string FetchAllTooltip = "Price every matching item, not just the top ones. You are asked to confirm first, since it can take many requests.";
+
+    /// <summary>Hover text of the Copy Teamcraft link button.</summary>
+    public const string CopyTeamcraftTooltip = "Copies a Teamcraft list link with the ticked items, using each row's Crafts amount. Only the ticked items go in, not their materials.";
+
+    /// <summary>Hover text of the Untick all button.</summary>
+    public const string UntickAllTooltip = "Clears every tick.";
+
+    private static string ReuseMinutes => N((int)MarketCache.ReuseWindow.TotalMinutes);
+
+    /// <summary>Hover text of the Search prices button.</summary>
+    /// <param name="fetchCap">The most ids a normal search fetches (materials included; recently fetched ones do not count).</param>
+    public static string SearchButtonTooltip(int fetchCap)
+        => $"Gets current prices from Universalis for the matching items and their materials. Up to {N(fetchCap)} prices per search, materials included, highest recipe level first; prices fetched in the last {ReuseMinutes} minutes are reused and do not count.";
+
+    private const string BeforeTheLimit = "They are left out before choosing what to price, so the price limit is not spent on them.";
+
+    /// <summary>Hover text of an optional filter, in the add menu and on its row.</summary>
+    /// <param name="filter">The filter.</param>
+    public static string FilterTooltip(OptionalFilter filter) => filter switch
+    {
+        OptionalFilter.LevelRange => "Only recipes whose level is between these two numbers, both included.",
+        OptionalFilter.NameContains => "Only items whose name contains this text. Capital letters do not matter.",
+        OptionalFilter.HideMasterBook => "Leaves out recipes that need a master recipe book. " + BeforeTheLimit,
+        OptionalFilter.HideExpert => "Leaves out expert recipes. " + BeforeTheLimit,
+        OptionalFilter.ForceRefresh => $"Fetches every price fresh instead of reusing prices from the last {ReuseMinutes} minutes. This can mean more requests to Universalis.",
+        _ => "",
+    };
+
+    /// <summary>Hover text of one category dropdown entry: what "Any category" covers, the market categories a preset searches, or the one category.</summary>
+    /// <param name="choice">The entry, from <see cref="SearchBuilder.CategoryChoices"/>.</param>
+    /// <param name="available">The categories the game data offers.</param>
+    public static string CategoryChoiceTooltip(CategoryChoice choice, IReadOnlyList<CategoryOption> available)
+    {
+        if (choice.Key == SearchBuilder.AnyCategoryKey)
+            return "Every craftable item that can be sold on the market board.";
+        if (choice.Key.StartsWith(SearchBuilder.PresetPrefix, StringComparison.Ordinal)
+            && Enum.TryParse<Preset>(choice.Key[SearchBuilder.PresetPrefix.Length..], out var preset))
+        {
+            var text = "Searches these market categories: " + string.Join(", ", PresetTable.NamesFor(preset)) + ".";
+            return PresetTable.CategoryIds(preset, available).Count == 0
+                ? text + " None of them were found in the game data, so this finds nothing."
+                : text;
+        }
+
+        return $"Only items in the {choice.Label} market category.";
+    }
+
     /// <summary>The home world line at the top of the window.</summary>
     /// <param name="home">The home world, or null when not logged in.</param>
     public static string WorldLine(WorldInfo? home)

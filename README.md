@@ -54,6 +54,8 @@ Luna Profit Board shows up in the installer, along with the others.
 **Read the table.**
 
 - Click any column header to sort. There's no combined score.
+- Hover a column header to see what that figure means. The dropdowns, filters
+  and buttons explain themselves on hover too.
 - Items that can be high quality get a row for NQ and one for HQ.
 - Profit is the sale price after the 5% tax, minus what the materials cost,
   including the 5% tax you pay on buying them. For a part you can craft, it uses
@@ -104,8 +106,15 @@ Category list.
 ## Something not working right?
 
 [Open an issue](https://github.com/LunaBelleElite/LunaProfitBoard/issues) and
-tell me what happened. Say what you searched for and what you saw. If you can,
-paste the lines from `/xllog` around the time it went wrong.
+tell me what happened. I read every one. The form asks for your plugin and
+Dalamud versions and what you did. If you can, paste the lines from `/xllog`
+around the time it went wrong. That's usually what turns "it broke" into
+something I can chase down.
+
+Would rather talk it through? Come find me on the
+[LunaPrograms Discord](https://discord.gg/64Gg9qdgsT). The FF14 Plugins section
+has a support channel for how-do-I questions and a bug-reports channel for
+things that are actually broken.
 
 ## Licence and credits
 

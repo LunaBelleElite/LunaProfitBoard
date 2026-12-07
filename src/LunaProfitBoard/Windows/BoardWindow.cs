@@ -181,10 +181,14 @@ internal sealed class BoardWindow : Window
                 ImGui.PushID(choice.Key);
                 if (ImGui.Selectable(choice.Label, choice.Key == chosen.Key))
                     next = next with { CategoryKey = choice.Key };
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(SearchText.CategoryChoiceTooltip(choice, options.Categories));
                 ImGui.PopID();
             }
             ImGui.EndCombo();
         }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(SearchText.CategoryTooltip);
 
         ImGui.SameLine();
         ImGui.TextUnformatted("Job");
@@ -195,6 +199,8 @@ internal sealed class BoardWindow : Window
         {
             if (ImGui.Selectable("Any job", jobLabel == "Any job"))
                 next = next with { JobName = "" };
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(SearchText.AnyJobTooltip);
             foreach (var job in options.Jobs)
             {
                 ImGui.PushID(job.Name);
@@ -204,6 +210,8 @@ internal sealed class BoardWindow : Window
             }
             ImGui.EndCombo();
         }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(SearchText.JobTooltip);
 
         ImGui.SameLine();
         ImGui.TextUnformatted("Show top");
@@ -218,6 +226,8 @@ internal sealed class BoardWindow : Window
             }
             ImGui.EndCombo();
         }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(SearchText.ShowTopTooltip);
 
         ImGui.SameLine();
         ImGui.TextUnformatted(SearchText.BuyMaterialsFrom);
@@ -244,10 +254,14 @@ internal sealed class BoardWindow : Window
         if (ImGui.Button("Search prices###search") && home is not null)
             controller.Search(SearchBuilder.ToRequest(controls, options, home, DateTimeOffset.Now, config.FetchCap));
         ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(SearchText.SearchButtonTooltip(config.FetchCap));
 
         ImGui.SameLine();
         if (ImGui.Button("+ Add filter###addFilter"))
             ImGui.OpenPopup("addFilterPopup");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(SearchText.AddFilterTooltip);
         if (ImGui.BeginPopup("addFilterPopup"))
         {
             ImGui.TextDisabled("Add a filter");
@@ -258,6 +272,8 @@ internal sealed class BoardWindow : Window
                 if (ImGui.Selectable(FilterMenuLabel(kind) + "###add" + kind))
                     next = SearchBuilder.Add(next, kind);
                 ImGui.EndDisabled();
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(SearchText.FilterTooltip(kind));
             }
             ImGui.EndPopup();
         }
@@ -277,6 +293,12 @@ internal sealed class BoardWindow : Window
         _ => "Ignore recent prices (force refresh)",
     };
 
+    private static void FilterRowTooltip(OptionalFilter kind)
+    {
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(SearchText.FilterTooltip(kind));
+    }
+
     /// <summary>One row per added filter, each with a small x that removes it and clears what was typed into it.</summary>
     private void DrawAddedFilters()
     {
@@ -290,11 +312,14 @@ internal sealed class BoardWindow : Window
             ImGui.PushID("filter" + kind);
             if (ImGui.SmallButton("x###remove"))
                 next = SearchBuilder.Remove(next, kind);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(SearchText.RemoveFilterTooltip);
             ImGui.SameLine();
             switch (kind)
             {
                 case OptionalFilter.LevelRange:
                     ImGui.TextUnformatted("Recipe level from");
+                    FilterRowTooltip(kind);
                     ImGui.SameLine();
                     var min = controls.MinLevel;
                     ImGui.SetNextItemWidth(80f * scale);
@@ -311,6 +336,7 @@ internal sealed class BoardWindow : Window
 
                 case OptionalFilter.NameContains:
                     ImGui.TextUnformatted("Item name contains");
+                    FilterRowTooltip(kind);
                     ImGui.SameLine();
                     var name = controls.NameContains;
                     ImGui.SetNextItemWidth(240f * scale);
@@ -320,6 +346,7 @@ internal sealed class BoardWindow : Window
 
                 default:
                     ImGui.TextUnformatted(FilterMenuLabel(kind));
+                    FilterRowTooltip(kind);
                     break;
             }
             ImGui.PopID();
@@ -365,6 +392,8 @@ internal sealed class BoardWindow : Window
                     ImGui.SameLine();
                     if (ImGui.Button(SearchText.FetchAllLabel(summary) + "###fetchAll"))
                         confirmFetchAll = true;
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip(SearchText.FetchAllTooltip);
                 }
             }
 
@@ -418,10 +447,16 @@ internal sealed class BoardWindow : Window
         ImGui.BeginDisabled(picks.Count == 0);
         if (ImGui.Button("Copy Teamcraft link###exportTeamcraft"))
             ExportTeamcraft(snap, picks);
+        // Read while disabled, shown after EndDisabled so the hover text is not drawn faded.
+        var copyHovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
         ImGui.SameLine();
         if (ImGui.Button("Untick all###untick"))
             ticked.Clear();
         ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(SearchText.UntickAllTooltip);
+        else if (copyHovered)
+            ImGui.SetTooltip(SearchText.CopyTeamcraftTooltip);
         ImGui.SameLine();
         ImGui.TextDisabled($"{picks.Count:N0} ticked.");
         if (exportNote.Length > 0)
@@ -512,7 +547,7 @@ internal sealed class BoardWindow : Window
                 ImGui.TableSetupColumn(RowFormat.Header(column), columnFlags, column == BoardColumn.Name ? 220f * ImGuiHelpers.GlobalScale : 0f);
             }
             ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort, 90f * ImGuiHelpers.GlobalScale);
-            ImGui.TableHeadersRow();
+            DrawHeaderRow();
             ReadSort();
 
             foreach (var row in rows)
@@ -522,6 +557,28 @@ internal sealed class BoardWindow : Window
         {
             if (open)
                 ImGui.EndTable();
+        }
+    }
+
+    /// <summary>
+    /// The header row, drawn the way ImGui's own header row draws it (a headers row, then each column's header under its index as
+    /// the ID), so clicking a header still sorts; drawing it here is what lets each header show hover text.
+    /// </summary>
+    private static void DrawHeaderRow()
+    {
+        var count = Columns.Length + 2;
+        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+        for (var i = 0; i < count; i++)
+        {
+            if (!ImGui.TableSetColumnIndex(i))
+                continue;
+            ImGui.PushID(i);
+            ImGui.TableHeader(ImGui.TableGetColumnName(i));
+            ImGui.PopID();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(i < FirstDataColumn ? RowFormat.ExportHeaderTooltip
+                    : i - FirstDataColumn < Columns.Length ? RowFormat.HeaderTooltip(Columns[i - FirstDataColumn])
+                    : RowFormat.CraftsHeaderTooltip);
         }
     }
 

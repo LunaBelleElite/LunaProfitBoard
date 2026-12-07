@@ -32,6 +32,38 @@ public static class RowFormat
         _ => column.ToString(),
     };
 
+    /// <summary>Hover text of a column header.</summary>
+    /// <param name="column">The column.</param>
+    /// <remarks>Each sentence follows the code that computes the figure: <see cref="BoardCalculator"/>, <see cref="SaleMath"/>, <see cref="CraftCostPlanner"/> and the buy cost in <see cref="RefreshService"/>.</remarks>
+    public static string HeaderTooltip(BoardColumn column) => column switch
+    {
+        BoardColumn.Name => "The item the recipe makes. [master book] means it needs a master recipe book, and [expert] means it is an expert recipe. Right-click a row for more options.",
+        BoardColumn.Quality => "NQ or HQ. An item that can be high quality gets a second row priced from HQ sales; both rows use the same material cost.",
+        BoardColumn.Sell => "The price you would list at: one gil under the cheapest listing of this quality on your home world. With no listing, the home world's average sale price is used instead.",
+        BoardColumn.Tax => $"The {SaleMath.TaxPercent}% market tax taken from the sale, rounded up to a whole gil.",
+        BoardColumn.Net => "What you keep from one sale: Sell minus Tax.",
+        BoardColumn.Cost => "What it costs to make one. Each material is bought at its cheapest NQ or HQ listing, in your data center or wherever Buy materials from allows, "
+            + $"plus the {SaleMath.TaxPercent}% buyer's tax, or crafted instead when that is cheaper. A recipe that makes more than one is divided by the amount it makes.",
+        BoardColumn.Profit => "Net minus Cost: what you earn on each one sold. Red when you would lose gil.",
+        BoardColumn.Margin => "Profit as a percent of Net, the gil you keep after tax. Red when you would lose gil.",
+        BoardColumn.HomeSalesPerDay => "About how many of this quality sell per day on your home world.",
+        BoardColumn.DcSalesPerDay => "About how many of this quality sell per day across your whole data center.",
+        BoardColumn.HomeAverageSale => "The average price this quality has sold for on your home world.",
+        BoardColumn.Ingredients => "How many different items you need to buy, including for parts you craft yourself. Crystals are not counted, and neither are amounts.",
+        BoardColumn.Steps => "How many different recipes you craft: this one, plus each part that is crafted because that is cheaper than buying it or it cannot be bought.",
+        BoardColumn.Job => "The crafting job that makes this recipe.",
+        BoardColumn.Level => "The recipe's level.",
+        BoardColumn.DataAge => "How long ago this item's prices on your home world were last uploaded to Universalis, as of your last search. Old data may no longer be right.",
+        BoardColumn.Flags => "Warnings about this row, such as few sales, old data or a price spike. Hover a row's flags to see what each one means.",
+        _ => "",
+    };
+
+    /// <summary>Hover text of the tick column header.</summary>
+    public const string ExportHeaderTooltip = "Tick a row to include it in Copy Teamcraft link and to set how many to craft.";
+
+    /// <summary>Hover text of the Crafts column header.</summary>
+    public const string CraftsHeaderTooltip = "How many times to craft a ticked row. Copy Teamcraft link and Luna Shopping List use this, times the amount the recipe makes.";
+
     /// <summary>A whole-gil amount with thousands separators, or blank when unknown.</summary>
     /// <param name="value">The amount.</param>
     public static string Gil(long? value) => value is { } v ? v.ToString("N0", Inv) : "";
