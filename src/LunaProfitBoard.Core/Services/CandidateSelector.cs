@@ -28,6 +28,8 @@ public static class CandidateSelector
             if (filter.MaxRecipeLevel is int max && recipe.Level > max) continue;
             if (filter.HideMasterBook && recipe.MasterBookId != 0) continue;
             if (filter.HideExpert && recipe.IsExpert) continue;
+            if (filter.HideBookNotOwned && filter.Player is { } owner && !CraftAbility.OwnsBook(owner, recipe.MasterBookId)) continue;
+            if (filter.OnlyCanCraft && filter.Player is { } crafter && !CraftAbility.CanCraft(crafter, recipe)) continue;
             var item = game.GetItem(recipe.ResultItemId);
             if (item is null || item.IsUntradable || !CategoryAllows(filter, item) || !NameAllows(filter, item)) continue;
             matching.Add(recipe);
@@ -130,28 +132,35 @@ public static class CandidateSelector
         return found.ToList();
     }
 
-    /// <summary>The recipes within the filter's job levels that make this item (any job and level when the filter allows any job).</summary>
+    /// <summary>
+    /// The recipes that make this item and may be used for a sub-part: with player data, those the character can craft now
+    /// (any job); otherwise those within the filter's job levels (any job and level when the filter allows any job).
+    /// </summary>
     /// <param name="game">The game data.</param>
-    /// <param name="filter">Job levels the user can craft.</param>
+    /// <param name="filter">Job levels the user can craft, and the character's reading if any.</param>
     /// <param name="itemId">The item to make.</param>
     public static IReadOnlyList<GameRecipe> SubRecipes(IGameData game, CandidateFilter filter, uint itemId) =>
-        game.GetRecipes().Where(r => r.ResultItemId == itemId && JobAllows(filter, r)).OrderBy(r => r.Id).ToList();
+        game.GetRecipes().Where(r => r.ResultItemId == itemId && SubPartAllows(filter, r)).OrderBy(r => r.Id).ToList();
 
     /// <summary>
     /// The same answer as <see cref="SubRecipes"/> for many items, from one pass over the recipes. Use it when asking for
     /// every ingredient of a search, where the per-item scan would be repeated thousands of times.
     /// </summary>
     /// <param name="game">The game data.</param>
-    /// <param name="filter">Job levels the user can craft.</param>
+    /// <param name="filter">Job levels the user can craft, and the character's reading if any (see <see cref="SubRecipes"/>).</param>
     public static Func<uint, IReadOnlyList<GameRecipe>> SubRecipeLookup(IGameData game, CandidateFilter filter)
     {
-        var byItem = game.GetRecipes().Where(r => JobAllows(filter, r)).OrderBy(r => r.Id)
+        var byItem = game.GetRecipes().Where(r => SubPartAllows(filter, r)).OrderBy(r => r.Id)
             .GroupBy(r => r.ResultItemId).ToDictionary(g => g.Key, g => (IReadOnlyList<GameRecipe>)g.ToList());
         return id => byItem.TryGetValue(id, out var list) ? list : [];
     }
 
     private static bool JobAllows(CandidateFilter filter, GameRecipe recipe) =>
         filter.AnyJob || (filter.MaxLevelByJob.TryGetValue(recipe.CraftJob, out var max) && recipe.Level <= max);
+
+    // Sub-parts: with player data, only recipes the character can craft now (any job); otherwise the job filter, as before.
+    private static bool SubPartAllows(CandidateFilter filter, GameRecipe recipe) =>
+        filter.Player is { } player ? CraftAbility.CanCraft(player, recipe) : JobAllows(filter, recipe);
 
     // Any category still needs a market category: an item in none cannot be priced.
     private static bool CategoryAllows(CandidateFilter filter, GameItem item) =>

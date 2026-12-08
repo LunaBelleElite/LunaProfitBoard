@@ -22,6 +22,7 @@ public static class SearchBuilder
     private const int DefaultMaxLevel = 100;
     private const string LoginProblem = "Log in to a character: the board needs your home world.";
     private const string OptionsProblem = "Waiting for the job and category lists.";
+    private const string RecipeListProblem = "Reading this character's recipe list. Try again in a moment.";
 
     /// <summary>Repairs saved values: missing text becomes empty text, a show-top count the dropdown does not offer becomes the default, and an unknown material scope becomes "My region".</summary>
     /// <param name="controls">The loaded controls.</param>
@@ -57,7 +58,8 @@ public static class SearchBuilder
     /// <summary>Builds the candidate filter. A job or category the game data does not offer counts as "any".</summary>
     /// <param name="controls">The controls.</param>
     /// <param name="options">What the game data offers.</param>
-    public static CandidateFilter ToFilter(SearchControls controls, FilterOptions options)
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static CandidateFilter ToFilter(SearchControls controls, FilterOptions options, PlayerCrafting? player = null)
     {
         var job = options.Jobs.FirstOrDefault(j => j.Name == controls.JobName);
         var jobs = job is null ? new Dictionary<string, int>() : new Dictionary<string, int> { [job.Name] = job.MaxLevel };
@@ -78,7 +80,8 @@ public static class SearchBuilder
         }
 
         var name = controls.NameOn && !string.IsNullOrWhiteSpace(controls.NameContains) ? controls.NameContains.Trim() : null;
-        return new CandidateFilter(jobs, ids, job is null, anyCategory, min, max, controls.HideMasterBook, controls.HideExpert, name);
+        return new CandidateFilter(jobs, ids, job is null, anyCategory, min, max, controls.HideMasterBook, controls.HideExpert, name,
+            player, controls.HideBookNotOwned, controls.OnlyCanCraft);
     }
 
     /// <summary>Builds the request. The cap is the plugin's fetch cap, or none when fetching every match.</summary>
@@ -88,8 +91,9 @@ public static class SearchBuilder
     /// <param name="now">The current time.</param>
     /// <param name="fetchCap">The most ids to fetch in a normal search.</param>
     /// <param name="fetchAll">True to fetch every match.</param>
-    public static RefreshRequest ToRequest(SearchControls controls, FilterOptions options, WorldInfo home, DateTimeOffset now, int fetchCap, bool fetchAll = false)
-        => new(ToFilter(controls, options), home.Name, home.Id, now, fetchAll ? RefreshRequest.FetchAll : fetchCap, controls.ForceRefresh, controls.MaterialScope, home.DataCenter);
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static RefreshRequest ToRequest(SearchControls controls, FilterOptions options, WorldInfo home, DateTimeOffset now, int fetchCap, bool fetchAll = false, PlayerCrafting? player = null)
+        => new(ToFilter(controls, options, player), home.Name, home.Id, now, fetchAll ? RefreshRequest.FetchAll : fetchCap, controls.ForceRefresh, controls.MaterialScope, home.DataCenter);
 
     /// <summary>True when the optional filter has been added.</summary>
     /// <param name="controls">The controls.</param>
@@ -99,6 +103,8 @@ public static class SearchBuilder
         OptionalFilter.LevelRange => controls.LevelRangeOn,
         OptionalFilter.HideMasterBook => controls.HideMasterBook,
         OptionalFilter.HideExpert => controls.HideExpert,
+        OptionalFilter.HideBookNotOwned => controls.HideBookNotOwned,
+        OptionalFilter.OnlyCanCraft => controls.OnlyCanCraft,
         OptionalFilter.NameContains => controls.NameOn,
         OptionalFilter.ForceRefresh => controls.ForceRefresh,
         _ => false,
@@ -112,6 +118,8 @@ public static class SearchBuilder
         OptionalFilter.LevelRange => controls with { LevelRangeOn = true },
         OptionalFilter.HideMasterBook => controls with { HideMasterBook = true },
         OptionalFilter.HideExpert => controls with { HideExpert = true },
+        OptionalFilter.HideBookNotOwned => controls with { HideBookNotOwned = true },
+        OptionalFilter.OnlyCanCraft => controls with { OnlyCanCraft = true },
         OptionalFilter.NameContains => controls with { NameOn = true },
         OptionalFilter.ForceRefresh => controls with { ForceRefresh = true },
         _ => controls,
@@ -125,6 +133,8 @@ public static class SearchBuilder
         OptionalFilter.LevelRange => controls with { LevelRangeOn = false, MinLevel = LowestLevel, MaxLevel = DefaultMaxLevel },
         OptionalFilter.HideMasterBook => controls with { HideMasterBook = false },
         OptionalFilter.HideExpert => controls with { HideExpert = false },
+        OptionalFilter.HideBookNotOwned => controls with { HideBookNotOwned = false },
+        OptionalFilter.OnlyCanCraft => controls with { OnlyCanCraft = false },
         OptionalFilter.NameContains => controls with { NameOn = false, NameContains = "" },
         OptionalFilter.ForceRefresh => controls with { ForceRefresh = false },
         _ => controls,
@@ -136,8 +146,17 @@ public static class SearchBuilder
     public static string? Problem(WorldInfo? home, bool optionsLoaded)
         => home is null ? LoginProblem : optionsLoaded ? null : OptionsProblem;
 
+    /// <summary>Why a search cannot start: no home world, lists not loaded, or a can-craft search while a reading exists but its recipe list is not read yet; or null.
+    /// With no reading at all the can-craft filter has no effect, so it does not wait.</summary>
+    /// <param name="home">The home world, or null when no character is logged in.</param>
+    /// <param name="optionsLoaded">True once the job and category lists have loaded.</param>
+    /// <param name="controls">The controls.</param>
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static string? Problem(WorldInfo? home, bool optionsLoaded, SearchControls controls, PlayerCrafting? player)
+        => Problem(home, optionsLoaded) ?? (controls.OnlyCanCraft && player is not null && player.LearnedRecipeIds is null ? RecipeListProblem : null);
+
     /// <summary>True when the Search button may be pressed: no problem, and the summary (if there is one) says something matches.</summary>
-    /// <param name="problem">The result of <see cref="Problem"/>.</param>
+    /// <param name="problem">The result of <see cref="Problem(WorldInfo?, bool, SearchControls, PlayerCrafting?)"/>.</param>
     /// <param name="summary">The summary for the current controls, or null while it is still being counted.</param>
     public static bool CanSearch(string? problem, SearchSummary? summary) => problem is null && summary is not { NothingMatches: true };
 
@@ -146,9 +165,10 @@ public static class SearchBuilder
     /// <param name="controls">The controls (hide filters and show-top count).</param>
     /// <param name="column">The sort column.</param>
     /// <param name="ascending">True for lowest first.</param>
-    public static ResultView View(IReadOnlyList<BoardRow> rows, SearchControls controls, BoardColumn column, bool ascending)
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static ResultView View(IReadOnlyList<BoardRow> rows, SearchControls controls, BoardColumn column, bool ascending, PlayerCrafting? player = null)
     {
-        var visible = RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert);
+        var visible = RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert, player, controls.HideBookNotOwned, controls.OnlyCanCraft);
         return new ResultView(BoardSort.Top(visible, column, ascending, controls.ShowTop), visible.Count);
     }
 }

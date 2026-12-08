@@ -53,6 +53,8 @@ public sealed record SpikeInput(long? MinListing, double? AverageSale);
 /// <param name="Steps">Number of crafts, the recipe itself included.</param>
 /// <param name="DataAge">How old the home world data is.</param>
 /// <param name="Flags">Warnings.</param>
+/// <param name="MasterBookId">The master recipe book the recipe needs (the SecretRecipeBook row id), or 0 for none.</param>
+/// <param name="MasterBookName">That book's name, or empty.</param>
 public sealed record BoardRow(
     uint ItemId,
     string Name,
@@ -74,4 +76,6 @@ public sealed record BoardRow(
     int? Ingredients,
     int Steps,
     TimeSpan? DataAge,
-    RowFlags Flags);
+    RowFlags Flags,
+    uint MasterBookId = 0,
+    string MasterBookName = "");

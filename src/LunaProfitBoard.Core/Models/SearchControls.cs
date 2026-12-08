@@ -12,6 +12,12 @@ public enum OptionalFilter
     /// <summary>Leave out expert recipes.</summary>
     HideExpert,
 
+    /// <summary>Leave out master-book recipes whose book the character does not own.</summary>
+    HideBookNotOwned,
+
+    /// <summary>Keep only recipes the character can craft now.</summary>
+    OnlyCanCraft,
+
     /// <summary>Keep only items whose name contains some text.</summary>
     NameContains,
 
@@ -40,6 +46,8 @@ public sealed record CategoryChoice(string Key, string Label);
 /// <param name="NameContains">The text the item name must contain, used when <paramref name="NameOn"/>.</param>
 /// <param name="ForceRefresh">True when the ignore-recent-prices option has been added.</param>
 /// <param name="MaterialScope">Where materials may be bought: <see cref="Models.MaterialScope.MyRegion"/> (default) or all the data centers the player can travel to.</param>
+/// <param name="HideBookNotOwned">True when the hide-books-I-don't-own filter has been added (no effect without a character reading).</param>
+/// <param name="OnlyCanCraft">True when the only-what-I-can-craft-now filter has been added (no effect without a character reading).</param>
 public sealed record SearchControls(
     string CategoryKey = "any",
     string JobName = "",
@@ -52,7 +60,9 @@ public sealed record SearchControls(
     bool NameOn = false,
     string NameContains = "",
     bool ForceRefresh = false,
-    MaterialScope MaterialScope = MaterialScope.MyRegion);
+    MaterialScope MaterialScope = MaterialScope.MyRegion,
+    bool HideBookNotOwned = false,
+    bool OnlyCanCraft = false);
 
 /// <summary>The rows the table shows, and how many priced rows there were before the top cut.</summary>
 /// <param name="Rows">The best rows in the chosen order.</param>

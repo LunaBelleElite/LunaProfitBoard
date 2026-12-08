@@ -136,4 +136,83 @@ public class CandidateSelectorTests
         var game = new FakeGame([Recipe(1, 101, Cul, 5)], [Item(101)]);
         Assert.Empty(CandidateSelector.SubRecipes(game, Cul50(10), 999));
     }
+
+    private static PlayerCrafting Player(int cul = 50, int bsm = 50, uint[]? books = null, uint[]? learned = null) => new(
+        new Dictionary<string, int> { [Cul] = cul, [Bsm] = bsm }, (books ?? []).ToHashSet(), learned?.ToHashSet(), 1);
+
+    private static CandidateFilter AnyJobWith(PlayerCrafting? p, bool hideNotOwned = false, bool onlyCan = false) =>
+        new(new Dictionary<string, int>(), new HashSet<uint>(), AnyJob: true, AnyCategory: true,
+            Player: p, HideBookNotOwned: hideNotOwned, OnlyCanCraft: onlyCan);
+
+    [Fact]
+    public void Hide_book_not_owned_keeps_owned_books_and_plain_recipes()
+    {
+        var game = new FakeGame([Recipe(1, 101, Cul, 5, book: 3), Recipe(2, 102, Cul, 5, book: 4), Recipe(3, 103, Cul, 5)],
+            [Item(101), Item(102), Item(103)]);
+        var set = CandidateSelector.Select(game, AnyJobWith(Player(books: [3]), hideNotOwned: true));
+        Assert.Equal([1u, 3u], set.RootRecipes.Select(r => r.Id).ToArray());
+    }
+
+    [Fact]
+    public void Hide_book_not_owned_without_player_data_hides_nothing()
+    {
+        var game = new FakeGame([Recipe(1, 101, Cul, 5, book: 4)], [Item(101)]);
+        Assert.Single(CandidateSelector.Select(game, AnyJobWith(null, hideNotOwned: true)).RootRecipes);
+    }
+
+    [Fact]
+    public void Only_can_craft_drops_level_book_and_unlearned_blocks()
+    {
+        var game = new FakeGame(
+            [Recipe(1, 101, Cul, 60), Recipe(2, 102, Cul, 5, book: 4), Recipe(3, 103, Cul, 5), Recipe(4, 104, Cul, 5)],
+            [Item(101), Item(102), Item(103), Item(104)]);
+        var set = CandidateSelector.Select(game, AnyJobWith(Player(learned: [2, 3]), onlyCan: true));
+        Assert.Equal([3u], set.RootRecipes.Select(r => r.Id).ToArray());
+    }
+
+    [Fact]
+    public void Only_can_craft_applies_before_the_fetch_cap()
+    {
+        var game = new FakeGame([Recipe(1, 101, Cul, 60), Recipe(2, 102, Cul, 5)], [Item(101), Item(102)]);
+        var set = CandidateSelector.Select(game, AnyJobWith(Player(), onlyCan: true), maxItems: 1);
+        Assert.Equal([2u], set.RootRecipes.Select(r => r.Id).ToArray());
+        Assert.Equal(1, set.MatchingItemCount);
+    }
+
+    [Fact]
+    public void With_player_data_a_sub_part_is_crafted_only_by_a_recipe_the_player_can_craft()
+    {
+        // 101 needs 201. 201 has a Culinarian recipe above the player's level and a Blacksmith one within it.
+        var game = new FakeGame(
+            [Recipe(1, 101, Cul, 5, ingredients: (201, 1)), Recipe(2, 201, Cul, 70, ingredients: (301, 1)), Recipe(3, 201, Bsm, 10, ingredients: (302, 1))],
+            [Item(101), Item(201), Item(301), Item(302)]);
+        var filter = Filter([(Cul, 90)], 10) with { Player = Player(cul: 50, bsm: 50) };
+        var lookup = CandidateSelector.SubRecipeLookup(game, filter);
+        Assert.Equal([3u], lookup(201).Select(r => r.Id).ToArray());
+        Assert.Equal([3u], CandidateSelector.SubRecipes(game, filter, 201).Select(r => r.Id).ToArray());
+        Assert.Equal([101u, 201u, 302u], CandidateSelector.Select(game, filter).MarketItemIds.ToArray());
+    }
+
+    // The sub-part rule is the full CanCraft test, not just the level: a sub-recipe within level is still skipped when its
+    // book is not owned or it is missing from the read recipe list.
+    [Fact]
+    public void With_player_data_a_sub_part_recipe_also_needs_its_book_and_the_recipe_list()
+    {
+        // 201: recipe 2 needs book 4 (not owned), recipe 3 is not in the list, recipe 4 is learned and plain.
+        var game = new FakeGame(
+            [Recipe(1, 101, Cul, 5, ingredients: (201, 1)), Recipe(2, 201, Cul, 10, book: 4), Recipe(3, 201, Bsm, 10), Recipe(4, 201, Bsm, 12)],
+            [Item(101), Item(201)]);
+        var filter = Filter([(Cul, 90)], 10) with { Player = Player(learned: [1, 2, 4]) };
+        Assert.Equal([4u], CandidateSelector.SubRecipeLookup(game, filter)(201).Select(r => r.Id).ToArray());
+        Assert.Equal([4u], CandidateSelector.SubRecipes(game, filter, 201).Select(r => r.Id).ToArray());
+    }
+
+    [Fact]
+    public void Without_player_data_sub_parts_follow_the_job_filter_as_before()
+    {
+        var game = new FakeGame(
+            [Recipe(1, 101, Cul, 5, ingredients: (201, 1)), Recipe(2, 201, Cul, 70), Recipe(3, 201, Bsm, 10)],
+            [Item(101), Item(201)]);
+        Assert.Equal([2u], CandidateSelector.SubRecipeLookup(game, Filter([(Cul, 90)], 10))(201).Select(r => r.Id).ToArray());
+    }
 }

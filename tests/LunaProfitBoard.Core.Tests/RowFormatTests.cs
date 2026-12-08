@@ -156,4 +156,67 @@ public class RowFormatTests
             "Thin sales: fewer than 0.5 sales a day on the home world.\nStale: the home world data is over 24 hours old, or missing.",
             RowFormat.FlagTooltip(RowFlags.Stale | RowFlags.ThinSales));
     }
+
+    private static PlayerCrafting Owner(params uint[] books) => new(
+        new Dictionary<string, int> { ["Blacksmith"] = 90 }, books.ToHashSet(), null, 1);
+
+    private static BoardRow BookRow(bool expert = false) => TestRows.Full() with
+    {
+        IsMasterBook = true, MasterBookId = 3, MasterBookName = "Master Blacksmith I", IsExpert = expert,
+    };
+
+    [Fact]
+    public void An_owned_book_shows_no_marker() => Assert.Equal("Iron Ingot", RowFormat.ItemLabel(BookRow(), Owner(3)));
+
+    [Fact]
+    public void An_unowned_book_is_marked_not_owned() => Assert.Equal("Iron Ingot [book not owned]", RowFormat.ItemLabel(BookRow(), Owner()));
+
+    [Fact]
+    public void Without_player_data_the_old_marker_shows() => Assert.Equal("Iron Ingot [master book]", RowFormat.ItemLabel(BookRow(), null));
+
+    [Fact]
+    public void The_expert_marker_stays_last() => Assert.Equal("Iron Ingot [book not owned] [expert]", RowFormat.ItemLabel(BookRow(expert: true), Owner()));
+
+    [Fact]
+    public void The_name_cell_uses_the_player_aware_label() => Assert.Equal("Iron Ingot", RowFormat.Cell(BookRow(), BoardColumn.Name, Owner(3)));
+
+    [Fact]
+    public void Name_tooltip_names_an_unowned_book()
+        => Assert.Equal("Needs Master Blacksmith I, which this character does not have.", RowFormat.NameTooltip(BookRow(), Owner()));
+
+    [Fact]
+    public void Name_tooltip_names_the_book_when_ownership_is_unknown()
+        => Assert.Equal("Needs a master recipe book: Master Blacksmith I.", RowFormat.NameTooltip(BookRow(), null));
+
+    [Fact]
+    public void Name_tooltip_is_empty_for_an_owned_book_and_nothing_else()
+        => Assert.Null(RowFormat.NameTooltip(BookRow(), Owner(3)));
+
+    [Fact]
+    public void Name_tooltip_explains_a_level_too_low()
+    {
+        var row = TestRows.Full() with { Level = 95 };
+        Assert.Equal("Your Blacksmith level is 90; this recipe needs 95.", RowFormat.NameTooltip(row, Owner()));
+    }
+
+    [Fact]
+    public void Name_tooltip_explains_a_recipe_not_in_the_list()
+    {
+        var player = Owner() with { LearnedRecipeIds = new HashSet<uint>() };
+        Assert.Equal("This recipe is not in your recipe list yet.", RowFormat.NameTooltip(TestRows.Full(), player));
+    }
+
+    [Fact]
+    public void Name_tooltip_joins_book_and_expert_lines()
+        => Assert.Equal("Needs Master Blacksmith I, which this character does not have.\nAn expert recipe.", RowFormat.NameTooltip(BookRow(expert: true), Owner()));
+
+    [Fact]
+    public void Name_tooltip_says_nothing_about_an_unknown_job()
+        => Assert.Null(RowFormat.NameTooltip(TestRows.Full() with { CraftJob = "Nothing" }, Owner()));
+
+    [Fact]
+    public void Name_tooltip_still_names_an_unowned_book_behind_a_level_block()
+        => Assert.Equal(
+            "Your Blacksmith level is 90; this recipe needs 95.\nNeeds Master Blacksmith I, which this character does not have.",
+            RowFormat.NameTooltip(BookRow() with { Level = 95 }, Owner()));
 }

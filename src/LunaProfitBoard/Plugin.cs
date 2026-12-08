@@ -16,6 +16,9 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
     [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
+    [PluginService] internal static IUnlockState UnlockState { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
 
     private const string CommandName = "/lpb";
     private const int ProbeExamplesPerCase = 2;
@@ -33,6 +36,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly HttpClientGetter httpGetter;
     private readonly RefreshController refresh;
     private readonly BoardWindow boardWindow;
+    private readonly DalamudPlayerCrafting playerCrafting;
 
     public Plugin()
     {
@@ -52,7 +56,8 @@ public sealed class Plugin : IDalamudPlugin
                 if (ex is null) Log.Warning("{What}", what);
                 else Log.Warning(ex, "{What}", what);
             });
-        boardWindow = new BoardWindow(configuration, refresh, worldData, lsl);
+        playerCrafting = new DalamudPlayerCrafting(Framework, PlayerState, UnlockState, ClientState, DataManager, (ex, what) => Log.Error(ex, what));
+        boardWindow = new BoardWindow(configuration, refresh, worldData, lsl, playerCrafting);
         windowSystem.AddWindow(boardWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
@@ -75,6 +80,7 @@ public sealed class Plugin : IDalamudPlugin
             PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainUi;
         });
         Step("remove command", () => CommandManager.RemoveHandler(CommandName));
+        Step("dispose player crafting", playerCrafting.Dispose);
         // Cancels a refresh or option scan and waits briefly, so none is still using the HTTP client or game data.
         Step("dispose refresh", refresh.Dispose);
         Step("dispose probe", probe.Dispose);

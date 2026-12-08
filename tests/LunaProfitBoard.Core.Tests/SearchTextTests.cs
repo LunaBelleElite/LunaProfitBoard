@@ -105,4 +105,13 @@ public class SearchTextTests
     {
         Assert.Equal(expected, SearchText.ShownLine(shown, total));
     }
+
+    [Fact]
+    public void A_job_entry_shows_the_players_level_when_known()
+    {
+        var player = new PlayerCrafting(new Dictionary<string, int> { ["Alchemy"] = 92 }, new HashSet<uint>(), null, 1);
+        Assert.Equal("Alchemy (Lv 92)", SearchText.JobChoiceLabel("Alchemy", player));
+        Assert.Equal("Smithing", SearchText.JobChoiceLabel("Smithing", player));
+        Assert.Equal("Alchemy", SearchText.JobChoiceLabel("Alchemy", null));
+    }
 }

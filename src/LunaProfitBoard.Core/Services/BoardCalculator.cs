@@ -114,7 +114,9 @@ public static class BoardCalculator
             cost?.BoughtItemIds.Count,
             cost?.CraftedRecipeIds.Count ?? 0,
             uploadTime is null ? null : now - uploadTime.Value,
-            flags);
+            flags,
+            recipe.MasterBookId,
+            recipe.MasterBookName);
     }
 
     /// <summary>For each bought material, the cheaper quality's data center listing paired with that quality's data center average.</summary>

@@ -25,14 +25,17 @@ internal sealed class BoardWindow : Window
     private static readonly BoardColumn[] Columns = Enum.GetValues<BoardColumn>();
 
     /// <summary>Everything the summary line depends on. Equal keys give the same summary.</summary>
-    private sealed record SummaryKey(SearchControls Controls, uint WorldId, long ResultVersion);
+    private sealed record SummaryKey(SearchControls Controls, uint WorldId, long ResultVersion, long PlayerVersion);
 
     private readonly Configuration config;
     private readonly RefreshController controller;
     private readonly IWorldData worlds;
+    private readonly IPlayerCraftingSource crafting;
 
     // Draw-thread state only.
     private SearchControls controls;
+    // The character's crafting reading, taken once at the top of each Draw so every helper sees the same value all frame.
+    private PlayerCrafting? player;
     private readonly SummaryDebounce<SummaryKey> debounce = new(SummaryDelay);
     private bool confirmFetchAll;
     private bool dirty;
@@ -53,14 +56,16 @@ internal sealed class BoardWindow : Window
     private SearchControls? cacheControls;
     private bool cacheDescending;
     private BoardColumn cacheColumn;
+    private long cachePlayerVersion = -2;
 
-    internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl)
+    internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl, IPlayerCraftingSource crafting)
         : base("Luna Profit Board###LunaProfitBoardMain")
     {
         this.config = config;
         this.controller = controller;
         this.worlds = worlds;
         this.lsl = lsl;
+        this.crafting = crafting;
         // Resizable, like every window of this plugin: no resize-blocking flag, a first-use size, a minimum and a large maximum.
         Size = new Vector2(1150, 700);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -75,10 +80,15 @@ internal sealed class BoardWindow : Window
             config.CategoryKey, config.JobName, config.ShowTop,
             config.LevelRangeOn, config.MinLevel, config.MaxLevel,
             config.HideMasterBook, config.HideExpert,
-            config.NameFilterOn, config.NameContains, config.ForceRefresh, config.MaterialScope));
+            config.NameFilterOn, config.NameContains, config.ForceRefresh, config.MaterialScope,
+            config.HideBookNotOwned, config.OnlyCanCraft));
     }
 
-    public override void OnOpen() => controller.LoadOptions();
+    public override void OnOpen()
+    {
+        controller.LoadOptions();
+        crafting.RequestRescan();
+    }
 
     public override void OnClose() => FlushUnsaved();
 
@@ -107,12 +117,15 @@ internal sealed class BoardWindow : Window
         config.NameContains = next.NameContains;
         config.ForceRefresh = next.ForceRefresh;
         config.MaterialScope = next.MaterialScope;
+        config.HideBookNotOwned = next.HideBookNotOwned;
+        config.OnlyCanCraft = next.OnlyCanCraft;
         dirty = true;
     }
 
     public override void Draw()
     {
         var snap = controller.Snapshot;
+        player = crafting.Current;
         // The home world is read here, on the game thread, and handed to the background tasks inside each request.
         var home = worlds.HomeWorld;
 
@@ -151,9 +164,9 @@ internal sealed class BoardWindow : Window
 
         // The summary is recounted in the background shortly after the controls stop changing, never per frame on this thread.
         // How many rows are shown does not change what a search will do, so it is left out of the key.
-        var key = home is null ? null : new SummaryKey(controls with { ShowTop = SearchBuilder.DefaultShowTop }, home.Id, snap.ResultVersion);
+        var key = home is null ? null : new SummaryKey(controls with { ShowTop = SearchBuilder.DefaultShowTop }, home.Id, snap.ResultVersion, player?.Version ?? -1);
         if (key is not null && !running && debounce.Poll(key, DateTimeOffset.UtcNow))
-            controller.RequestSummary(SearchBuilder.ToRequest(controls, options, home!, DateTimeOffset.Now, config.FetchCap), debounce.Stamp);
+            controller.RequestSummary(SearchBuilder.ToRequest(controls, options, home!, DateTimeOffset.Now, config.FetchCap, player: player), debounce.Stamp);
         var summaryCurrent = key is not null && debounce.IsCurrent(key, snap.SummaryStamp);
         var summary = summaryCurrent ? snap.Summary : null;
 
@@ -193,18 +206,19 @@ internal sealed class BoardWindow : Window
         ImGui.SameLine();
         ImGui.TextUnformatted("Job");
         ImGui.SameLine();
-        var jobLabel = options.Jobs.Any(j => j.Name == controls.JobName) ? controls.JobName : "Any job";
+        var chosenJob = options.Jobs.FirstOrDefault(j => j.Name == controls.JobName);
+        var jobLabel = chosenJob is null ? "Any job" : SearchText.JobChoiceLabel(chosenJob.Name, player);
         ImGui.SetNextItemWidth(140f * scale);
         if (ImGui.BeginCombo("##job", jobLabel))
         {
-            if (ImGui.Selectable("Any job", jobLabel == "Any job"))
+            if (ImGui.Selectable("Any job", chosenJob is null))
                 next = next with { JobName = "" };
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(SearchText.AnyJobTooltip);
             foreach (var job in options.Jobs)
             {
                 ImGui.PushID(job.Name);
-                if (ImGui.Selectable(job.Name, job.Name == jobLabel))
+                if (ImGui.Selectable(SearchText.JobChoiceLabel(job.Name, player), job.Name == chosenJob?.Name))
                     next = next with { JobName = job.Name };
                 ImGui.PopID();
             }
@@ -249,10 +263,10 @@ internal sealed class BoardWindow : Window
             ImGui.SetTooltip(SearchText.MaterialScopeTooltip(controls.MaterialScope, home?.DataCenter));
 
         ImGui.SameLine();
-        var problem = SearchBuilder.Problem(home, true);
+        var problem = SearchBuilder.Problem(home, true, controls, player);
         ImGui.BeginDisabled(running || !SearchBuilder.CanSearch(problem, summary));
         if (ImGui.Button("Search prices###search") && home is not null)
-            controller.Search(SearchBuilder.ToRequest(controls, options, home, DateTimeOffset.Now, config.FetchCap));
+            controller.Search(SearchBuilder.ToRequest(controls, options, home, DateTimeOffset.Now, config.FetchCap, player: player));
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(SearchText.SearchButtonTooltip(config.FetchCap));
@@ -289,6 +303,8 @@ internal sealed class BoardWindow : Window
         OptionalFilter.LevelRange => "Recipe level range",
         OptionalFilter.HideMasterBook => "Hide master-book recipes",
         OptionalFilter.HideExpert => "Hide expert recipes",
+        OptionalFilter.HideBookNotOwned => "Hide recipes whose book I don't own",
+        OptionalFilter.OnlyCanCraft => "Only what I can craft now",
         OptionalFilter.NameContains => "Item name contains",
         _ => "Ignore recent prices (force refresh)",
     };
@@ -406,7 +422,7 @@ internal sealed class BoardWindow : Window
                 if (ImGui.Button("Yes, fetch all###fetchAllYes"))
                 {
                     confirmFetchAll = false;
-                    controller.Search(SearchBuilder.ToRequest(controls, options, home, DateTimeOffset.Now, config.FetchCap, fetchAll: true));
+                    controller.Search(SearchBuilder.ToRequest(controls, options, home, DateTimeOffset.Now, config.FetchCap, fetchAll: true, player: player));
                 }
                 ImGui.SameLine();
                 if (ImGui.Button("No###fetchAllNo"))
@@ -499,9 +515,12 @@ internal sealed class BoardWindow : Window
             exportNote = "";
         }
 
-        if (cacheVersion != snap.ResultVersion || cacheControls != controls || cacheColumn != sortColumn || cacheDescending != sortDescending)
+        var playerVersion = player?.Version ?? -1;
+        if (cacheVersion != snap.ResultVersion || cacheControls != controls || cacheColumn != sortColumn || cacheDescending != sortDescending
+            || cachePlayerVersion != playerVersion)
         {
-            shown = SearchBuilder.View(snap.Result?.Rows ?? [], controls, sortColumn, !sortDescending);
+            shown = SearchBuilder.View(snap.Result?.Rows ?? [], controls, sortColumn, !sortDescending, player);
+            cachePlayerVersion = playerVersion;
             cacheVersion = snap.ResultVersion;
             cacheControls = controls;
             cacheColumn = sortColumn;
@@ -625,7 +644,7 @@ internal sealed class BoardWindow : Window
         {
             ImGui.TableNextColumn();
             rightClicked |= RightClickedCell();
-            var text = RowFormat.Cell(row, column);
+            var text = RowFormat.Cell(row, column, player);
             if (column is BoardColumn.Profit or BoardColumn.Margin && (row.Profit ?? 0m) < 0m)
                 ImGui.TextColored(Red, text);
             else
@@ -633,9 +652,8 @@ internal sealed class BoardWindow : Window
 
             if (column == BoardColumn.Flags && row.Flags != RowFlags.None && ImGui.IsItemHovered())
                 ImGui.SetTooltip(RowFormat.FlagTooltip(row.Flags));
-            else if (column == BoardColumn.Name && (row.IsMasterBook || row.IsExpert) && ImGui.IsItemHovered())
-                ImGui.SetTooltip(row.IsMasterBook && row.IsExpert ? "Needs a master book and is an expert recipe."
-                    : row.IsMasterBook ? "Needs a master recipe book." : "An expert recipe.");
+            else if (column == BoardColumn.Name && ImGui.IsItemHovered() && RowFormat.NameTooltip(row, player) is { } why)
+                ImGui.SetTooltip(why);
         }
 
         ImGui.TableNextColumn();

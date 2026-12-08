@@ -29,6 +29,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>The "Hide expert recipes" filter has been added. Default: false (shown with a marker).</summary>
     public bool HideExpert { get; set; }
 
+    /// <summary>The "Hide recipes whose book I don't own" filter has been added. Default: false.</summary>
+    public bool HideBookNotOwned { get; set; }
+
+    /// <summary>The "Only what I can craft now" filter has been added. Default: false.</summary>
+    public bool OnlyCanCraft { get; set; }
+
     /// <summary>The most matching items one search prices; the highest recipe levels are kept. Default 100 (one request). Use int.MaxValue for no cap.</summary>
     public int FetchCap { get; set; } = LunaProfitBoard.Core.Models.RefreshRequest.DefaultFetchCap;
 

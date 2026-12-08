@@ -38,16 +38,22 @@ public static class SearchText
     private const string AnyCategoryText = "Any category searches every craftable item that can be sold on the market board.";
 
     /// <summary>Hover text of the closed job dropdown.</summary>
-    public const string JobTooltip = "Only recipes for this job, at every level. Parts can then only be crafted with this job's recipes; the rest are bought. Any job allows every job, which can make the search much bigger.";
+    public const string JobTooltip = "Only recipes for this job, at every level. Parts are crafted only with recipes your character can craft now (any job); the rest are bought. Any job allows every job, which can make the search much bigger.";
 
     /// <summary>Hover text of the "Any job" entry.</summary>
-    public const string AnyJobTooltip = "Recipes for every crafting job, and parts can be crafted by any job. This can make the search much bigger.";
+    public const string AnyJobTooltip = "Recipes for every crafting job. Parts are crafted only with recipes your character can craft now. This can make the search much bigger.";
+
+    /// <summary>A Job dropdown entry: the job name, with the character's level when known.</summary>
+    /// <param name="job">The job name.</param>
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static string JobChoiceLabel(string job, PlayerCrafting? player)
+        => player is not null && player.LevelByJob.TryGetValue(job, out var level) ? $"{job} (Lv {N(level)})" : job;
 
     /// <summary>Hover text of the show-top dropdown.</summary>
     public const string ShowTopTooltip = "How many rows the table shows, from the top of the current sort. It does not change what is searched.";
 
     /// <summary>Hover text of the "+ Add filter" button.</summary>
-    public const string AddFilterTooltip = "Add another filter: a recipe level range, part of the item name, hiding master-book or expert recipes, or ignoring recent prices.";
+    public const string AddFilterTooltip = "Add another filter: a recipe level range, part of the item name, hiding master-book or expert recipes, hiding books you do not own, only what you can craft now, or ignoring recent prices.";
 
     /// <summary>Hover text of the x that removes an added filter.</summary>
     public const string RemoveFilterTooltip = "Remove this filter and clear what you typed.";
@@ -78,6 +84,8 @@ public static class SearchText
         OptionalFilter.NameContains => "Only items whose name contains this text. Capital letters do not matter.",
         OptionalFilter.HideMasterBook => "Leaves out recipes that need a master recipe book. " + BeforeTheLimit,
         OptionalFilter.HideExpert => "Leaves out expert recipes. " + BeforeTheLimit,
+        OptionalFilter.HideBookNotOwned => "Leaves out recipes that need a master recipe book this character does not have. " + BeforeTheLimit,
+        OptionalFilter.OnlyCanCraft => "Only recipes this character can craft now: the job level is high enough, any master recipe book is owned, and the recipe is in the recipe list. " + BeforeTheLimit,
         OptionalFilter.ForceRefresh => $"Fetches every price fresh instead of reusing prices from the last {ReuseMinutes} minutes. This can mean more requests to Universalis.",
         _ => "",
     };

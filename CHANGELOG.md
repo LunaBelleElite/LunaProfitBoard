@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0.0 - 2026-12-07
+
+- The board now knows what your character can craft. Master-book recipes only say `[book not owned]` when you're missing the book, and hovering an item name tells you what's stopping you: your level, the book, or a recipe you haven't learned yet.
+- Two new filters: **Hide recipes whose book I don't own** and **Only what I can craft now**.
+- The Job dropdown shows your level in each job.
+- Parts are only crafted with recipes you can actually make. Anything else is priced as bought.
+
 ## 0.13.0.0 - 2026-12-07
 
 - Hover a column header, a dropdown, a filter or a button and it tells you what it's for. The presets in Category list which market categories they search.

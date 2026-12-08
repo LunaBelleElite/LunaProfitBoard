@@ -10,7 +10,9 @@ namespace LunaProfitBoard.Core.Tests;
 public class TooltipTextTests
 {
     [Theory]
-    [InlineData(BoardColumn.Name, "The item the recipe makes. [master book] means it needs a master recipe book, and [expert] means it is an expert recipe. Right-click a row for more options.")]
+    // Superseded 2026-12-07 (player unlock awareness, owner ruling N7: wording as written in the plan). Before:
+    // "The item the recipe makes. [master book] means it needs a master recipe book, and [expert] means it is an expert recipe. Right-click a row for more options."
+    [InlineData(BoardColumn.Name, "The item the recipe makes. [book not owned] means it needs a master recipe book this character does not have ([master book] when no character is loaded), and [expert] means it is an expert recipe. Hover the name for details. Right-click a row for more options.")]
     [InlineData(BoardColumn.Quality, "NQ or HQ. An item that can be high quality gets a second row priced from HQ sales; both rows use the same material cost.")]
     [InlineData(BoardColumn.Sell, "The price you would list at: one gil under the cheapest listing of this quality on your home world. With no listing, the home world's average sale price is used instead.")]
     [InlineData(BoardColumn.Tax, "The 5% market tax taken from the sale, rounded up to a whole gil.")]
@@ -57,6 +59,8 @@ public class TooltipTextTests
     [InlineData(OptionalFilter.NameContains, "Only items whose name contains this text. Capital letters do not matter.")]
     [InlineData(OptionalFilter.HideMasterBook, "Leaves out recipes that need a master recipe book. They are left out before choosing what to price, so the price limit is not spent on them.")]
     [InlineData(OptionalFilter.HideExpert, "Leaves out expert recipes. They are left out before choosing what to price, so the price limit is not spent on them.")]
+    [InlineData(OptionalFilter.HideBookNotOwned, "Leaves out recipes that need a master recipe book this character does not have. They are left out before choosing what to price, so the price limit is not spent on them.")]
+    [InlineData(OptionalFilter.OnlyCanCraft, "Only recipes this character can craft now: the job level is high enough, any master recipe book is owned, and the recipe is in the recipe list. They are left out before choosing what to price, so the price limit is not spent on them.")]
     [InlineData(OptionalFilter.ForceRefresh, "Fetches every price fresh instead of reusing prices from the last 15 minutes. This can mean more requests to Universalis.")]
     public void Each_optional_filter_explains_itself(OptionalFilter kind, string expected)
         => Assert.Equal(expected, SearchText.FilterTooltip(kind));
@@ -102,10 +106,10 @@ public class TooltipTextTests
     public void The_fixed_control_tooltips_say_what_each_control_does()
     {
         Assert.Equal("Which market board category to search. Any category searches every craftable item that can be sold on the market board.", SearchText.CategoryTooltip);
-        Assert.Equal("Only recipes for this job, at every level. Parts can then only be crafted with this job's recipes; the rest are bought. Any job allows every job, which can make the search much bigger.", SearchText.JobTooltip);
-        Assert.Equal("Recipes for every crafting job, and parts can be crafted by any job. This can make the search much bigger.", SearchText.AnyJobTooltip);
+        Assert.Equal("Only recipes for this job, at every level. Parts are crafted only with recipes your character can craft now (any job); the rest are bought. Any job allows every job, which can make the search much bigger.", SearchText.JobTooltip);
+        Assert.Equal("Recipes for every crafting job. Parts are crafted only with recipes your character can craft now. This can make the search much bigger.", SearchText.AnyJobTooltip);
         Assert.Equal("How many rows the table shows, from the top of the current sort. It does not change what is searched.", SearchText.ShowTopTooltip);
-        Assert.Equal("Add another filter: a recipe level range, part of the item name, hiding master-book or expert recipes, or ignoring recent prices.", SearchText.AddFilterTooltip);
+        Assert.Equal("Add another filter: a recipe level range, part of the item name, hiding master-book or expert recipes, hiding books you do not own, only what you can craft now, or ignoring recent prices.", SearchText.AddFilterTooltip);
         Assert.Equal("Remove this filter and clear what you typed.", SearchText.RemoveFilterTooltip);
         Assert.Equal("Price every matching item, not just the top ones. You are asked to confirm first, since it can take many requests.", SearchText.FetchAllTooltip);
         Assert.Equal("Copies a Teamcraft list link with the ticked items, using each row's Crafts amount. Only the ticked items go in, not their materials.", SearchText.CopyTeamcraftTooltip);

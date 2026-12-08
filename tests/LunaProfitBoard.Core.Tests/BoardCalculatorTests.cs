@@ -65,6 +65,22 @@ public class BoardCalculatorTests
     }
 
     [Fact]
+    public void A_row_carries_the_master_book_id_and_name()
+    {
+        var row = One(recipe: Recipe(book: 5));
+        Assert.Equal(5u, row.MasterBookId);
+        Assert.Equal("Book", row.MasterBookName);
+    }
+
+    [Fact]
+    public void A_row_without_a_book_has_id_zero_and_no_name()
+    {
+        var row = One();
+        Assert.Equal(0u, row.MasterBookId);
+        Assert.Equal("", row.MasterBookName);
+    }
+
+    [Fact]
     public void No_master_book_and_not_expert_by_default()
     {
         var row = One();

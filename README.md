@@ -42,7 +42,10 @@ Luna Profit Board shows up in the installer, along with the others.
   center, for ingredients only, and the line under the controls counts them.
   Selling prices stay on your home world. The setting is remembered.
 - **+ Add filter** adds a recipe level range, an item name, hide switches for
-  master-book recipes and expert recipes, or "Ignore recent prices".
+  master-book recipes and expert recipes, or "Ignore recent prices". It also
+  reads your character: **Hide recipes whose book I don't own** and **Only
+  what I can craft now** (your level, your master books and your recipe list).
+  The Job dropdown shows your level in each job.
 - A line under the controls says how many items and requests the search will
   take before you press anything.
 - A search prices at most 100 ids, ingredients included, starting with the
@@ -62,7 +65,10 @@ Luna Profit Board shows up in the installer, along with the others.
   whichever is cheaper, buying it or crafting it.
 - A Flags column warns about thin sales, old data and price spikes. Hover it for
   the reason.
-- Master-book and expert recipes carry a marker in the name.
+- Expert recipes carry a marker in the name, and so do master-book recipes
+  whose book you don't own. Hover the name to see what's stopping you.
+- Parts are only crafted with recipes your character can make right now;
+  everything else is priced as bought.
 
 **Take it with you.**
 

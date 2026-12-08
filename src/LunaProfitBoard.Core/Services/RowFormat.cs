@@ -37,7 +37,7 @@ public static class RowFormat
     /// <remarks>Each sentence follows the code that computes the figure: <see cref="BoardCalculator"/>, <see cref="SaleMath"/>, <see cref="CraftCostPlanner"/> and the buy cost in <see cref="RefreshService"/>.</remarks>
     public static string HeaderTooltip(BoardColumn column) => column switch
     {
-        BoardColumn.Name => "The item the recipe makes. [master book] means it needs a master recipe book, and [expert] means it is an expert recipe. Right-click a row for more options.",
+        BoardColumn.Name => "The item the recipe makes. [book not owned] means it needs a master recipe book this character does not have ([master book] when no character is loaded), and [expert] means it is an expert recipe. Hover the name for details. Right-click a row for more options.",
         BoardColumn.Quality => "NQ or HQ. An item that can be high quality gets a second row priced from HQ sales; both rows use the same material cost.",
         BoardColumn.Sell => "The price you would list at: one gil under the cheapest listing of this quality on your home world. With no listing, the home world's average sale price is used instead.",
         BoardColumn.Tax => $"The {SaleMath.TaxPercent}% market tax taken from the sale, rounded up to a whole gil.",
@@ -105,10 +105,56 @@ public static class RowFormat
     /// <param name="quality">The quality.</param>
     public static string QualityText(Quality quality) => quality == Quality.Hq ? "HQ" : "NQ";
 
-    /// <summary>The item name, with a marker for a master-book or expert recipe.</summary>
+    /// <summary>The item name, with a marker for a master-book or expert recipe (book marker as when no character is loaded).</summary>
     /// <param name="row">The row.</param>
-    public static string ItemLabel(BoardRow row)
-        => row.Name + (row.IsMasterBook ? " [master book]" : "") + (row.IsExpert ? " [expert]" : "");
+    public static string ItemLabel(BoardRow row) => ItemLabel(row, null);
+
+    /// <summary>
+    /// The item name with markers: no book marker when the character owns the book, "[book not owned]" when not,
+    /// "[master book]" when no character data is available; then "[expert]".
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static string ItemLabel(BoardRow row, PlayerCrafting? player)
+        => row.Name + BookMarker(row, player) + (row.IsExpert ? " [expert]" : "");
+
+    private static string BookMarker(BoardRow row, PlayerCrafting? player)
+        => !row.IsMasterBook ? ""
+         : player is null ? " [master book]"
+         : CraftAbility.OwnsBook(player, row.MasterBookId) ? ""
+         : " [book not owned]";
+
+    /// <summary>Hover text of the item name: the book (named), why the character cannot craft it, and the expert note; null when there is nothing to say.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static string? NameTooltip(BoardRow row, PlayerCrafting? player)
+    {
+        var lines = new List<string>();
+        var book = row.MasterBookName.Length > 0 ? row.MasterBookName : "a master recipe book";
+        if (row.IsMasterBook && player is null)
+            lines.Add(row.MasterBookName.Length > 0 ? $"Needs a master recipe book: {row.MasterBookName}." : "Needs a master recipe book.");
+        if (player is not null)
+        {
+            var block = CraftAbility.Check(player, row);
+            switch (block)
+            {
+                case CraftBlock.LevelTooLow:
+                    lines.Add($"Your {row.CraftJob} level is {Count(player.LevelByJob[row.CraftJob])}; this recipe needs {Count(row.Level)}.");
+                    break;
+                case CraftBlock.BookNotOwned:
+                    lines.Add($"Needs {book}, which this character does not have.");
+                    break;
+                case CraftBlock.NotLearned:
+                    lines.Add("This recipe is not in your recipe list yet.");
+                    break;
+            }
+            // A level block hides a missing book in Check's order; still name the book.
+            if (row.IsMasterBook && !CraftAbility.OwnsBook(player, row.MasterBookId) && block != CraftBlock.BookNotOwned)
+                lines.Add($"Needs {book}, which this character does not have.");
+        }
+        if (row.IsExpert) lines.Add("An expert recipe.");
+        return lines.Count == 0 ? null : string.Join("\n", lines);
+    }
 
     /// <summary>The cell text of a column.</summary>
     /// <param name="row">The row.</param>
@@ -134,6 +180,13 @@ public static class RowFormat
         BoardColumn.Flags => FlagText(row.Flags),
         _ => "",
     };
+
+    /// <summary>The cell text, with the Name column using the player-aware label.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="column">The column.</param>
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static string Cell(BoardRow row, BoardColumn column, PlayerCrafting? player)
+        => column == BoardColumn.Name ? ItemLabel(row, player) : Cell(row, column);
 
     private static readonly (RowFlags Flag, string Text)[] FlagWords =
     [

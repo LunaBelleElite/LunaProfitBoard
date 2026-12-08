@@ -403,4 +403,74 @@ public class SearchBuilderTests
         Assert.Equal(0, view.Total);
         Assert.Empty(view.Rows);
     }
+
+    // ---- player unlocks ----
+
+    private static PlayerCrafting Crafter(uint[]? learned = null) => new(
+        new Dictionary<string, int>(), new HashSet<uint> { 3 }, learned?.ToHashSet(), 7);
+
+    [Theory]
+    [InlineData(OptionalFilter.HideBookNotOwned)]
+    [InlineData(OptionalFilter.OnlyCanCraft)]
+    public void New_filters_add_and_remove(OptionalFilter kind)
+    {
+        var added = SearchBuilder.Add(new SearchControls(), kind);
+        Assert.True(SearchBuilder.IsActive(added, kind));
+        Assert.False(SearchBuilder.IsActive(SearchBuilder.Remove(added, kind), kind));
+    }
+
+    [Fact]
+    public void ToFilter_passes_the_player_and_both_switches()
+    {
+        var player = Crafter();
+        var f = SearchBuilder.ToFilter(new SearchControls(HideBookNotOwned: true, OnlyCanCraft: true), Options, player);
+        Assert.Same(player, f.Player);
+        Assert.True(f.HideBookNotOwned);
+        Assert.True(f.OnlyCanCraft);
+    }
+
+    [Fact]
+    public void ToFilter_without_a_player_leaves_it_null() => Assert.Null(SearchBuilder.ToFilter(new SearchControls(), Options).Player);
+
+    [Fact]
+    public void ToRequest_passes_the_player_to_the_filter()
+    {
+        var player = Crafter();
+        var r = SearchBuilder.ToRequest(new SearchControls(OnlyCanCraft: true), Options, Home, Now, 100, player: player);
+        Assert.Same(player, r.Filter.Player);
+        Assert.True(r.Filter.OnlyCanCraft);
+    }
+
+    [Fact]
+    public void A_can_craft_search_waits_for_the_recipe_list()
+    {
+        var c = new SearchControls(OnlyCanCraft: true);
+        Assert.Equal("Reading this character's recipe list. Try again in a moment.", SearchBuilder.Problem(Home, true, c, Crafter(learned: null)));
+        Assert.Null(SearchBuilder.Problem(Home, true, c, Crafter(learned: [1])));
+        Assert.Null(SearchBuilder.Problem(Home, true, new SearchControls(), Crafter(learned: null)));
+    }
+
+    // OI-13 (2026-12-07): with no reading at all (logged out, or the adapter faulted) the can-craft filter has no effect
+    // (owner rule N8), so the search must not wait for a recipe list that will never arrive.
+    [Fact]
+    public void A_can_craft_search_without_a_player_reading_does_not_wait() =>
+        Assert.Null(SearchBuilder.Problem(Home, true, new SearchControls(OnlyCanCraft: true), null));
+
+    [Fact]
+    public void The_login_problem_still_comes_first() =>
+        Assert.Equal("Log in to a character: the board needs your home world.", SearchBuilder.Problem(null, true, new SearchControls(OnlyCanCraft: true), null));
+
+    [Fact]
+    public void The_options_problem_comes_before_the_recipe_list() =>
+        Assert.Equal("Waiting for the job and category lists.", SearchBuilder.Problem(Home, false, new SearchControls(OnlyCanCraft: true), Crafter(learned: null)));
+
+    [Fact]
+    public void View_hides_unowned_books_when_given_a_player()
+    {
+        var owned = TestRows.Full(7) with { IsMasterBook = true, MasterBookId = 3 };
+        var unowned = TestRows.Full(8) with { IsMasterBook = true, MasterBookId = 4 };
+        var view = SearchBuilder.View([owned, unowned], new SearchControls(HideBookNotOwned: true), BoardColumn.Profit, false, Crafter());
+        Assert.Equal([7u], view.Rows.Select(r => r.ItemId).ToArray());
+        Assert.Equal(1, view.Total);
+    }
 }

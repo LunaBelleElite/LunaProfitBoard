@@ -13,6 +13,9 @@ namespace LunaProfitBoard.Core.Models;
 /// <param name="HideMasterBook">Leave out root recipes that need a master book.</param>
 /// <param name="HideExpert">Leave out root expert recipes.</param>
 /// <param name="NameContains">Keep only root items whose name contains this text (ignoring case); null or blank for no restriction.</param>
+/// <param name="Player">The character's levels, owned books and recipe list, or null when unknown. When present, sub-parts are crafted only by recipes the character can craft.</param>
+/// <param name="HideBookNotOwned">Leave out root recipes needing a master book the character does not own (no effect without <paramref name="Player"/>).</param>
+/// <param name="OnlyCanCraft">Keep only root recipes the character can craft now (no effect without <paramref name="Player"/>).</param>
 public sealed record CandidateFilter(
     IReadOnlyDictionary<string, int> MaxLevelByJob,
     IReadOnlySet<uint> SearchCategoryIds,
@@ -22,7 +25,10 @@ public sealed record CandidateFilter(
     int? MaxRecipeLevel = null,
     bool HideMasterBook = false,
     bool HideExpert = false,
-    string? NameContains = null);
+    string? NameContains = null,
+    PlayerCrafting? Player = null,
+    bool HideBookNotOwned = false,
+    bool OnlyCanCraft = false);
 
 /// <summary>The recipes to evaluate and the items to price.</summary>
 /// <param name="RootRecipes">Recipes whose products are listed on the board (only those of the items kept under the fetch cap).</param>
