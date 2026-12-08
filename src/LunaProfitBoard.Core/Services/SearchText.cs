@@ -67,6 +67,39 @@ public static class SearchText
     /// <summary>Hover text of the Untick all button.</summary>
     public const string UntickAllTooltip = "Clears every tick.";
 
+    /// <summary>The label before the first sort level's dropdown.</summary>
+    public const string SortByLabel = "Sort by";
+
+    /// <summary>The label before each later sort level's dropdown.</summary>
+    public const string ThenByLabel = "then by";
+
+    /// <summary>The sort level dropdown entry (and preview) for no sorting at that level.</summary>
+    public const string NoSortLevel = "(none)";
+
+    /// <summary>Hover text of the "Sort by" dropdown.</summary>
+    public const string SortByTooltip = "The column the table is sorted by first. Clicking another column's header sets this and clears the then-by columns; clicking this column's header flips its direction.";
+
+    /// <summary>Hover text of a "then by" dropdown.</summary>
+    public const string ThenByTooltip = "Orders rows that are equal in every column before this one. (none) adds no more sorting. Rows with no value in this column go last.";
+
+    /// <summary>Hover text of a sort level's direction arrow.</summary>
+    /// <param name="descending">The level's current direction.</param>
+    public static string SortDirectionTooltip(bool descending) => descending
+        ? "Highest first, or Z to A for names. Click for lowest first."
+        : "Lowest first, or A to Z for names. Click for highest first.";
+
+    /// <summary>
+    /// Hover text of a sort level's dropdown: the chosen column's full name on its own line (the dropdown may be too narrow to
+    /// show it), then what the level does.
+    /// </summary>
+    /// <param name="level">0 for "Sort by", 1 to 3 for "then by".</param>
+    /// <param name="column">The level's column, or null for "(none)".</param>
+    public static string SortLevelTooltip(int level, BoardColumn? column)
+    {
+        var what = level == 0 ? SortByTooltip : ThenByTooltip;
+        return column is { } c ? RowFormat.Header(c) + "\n" + what : what;
+    }
+
     private static string ReuseMinutes => N((int)MarketCache.ReuseWindow.TotalMinutes);
 
     /// <summary>Hover text of the Search prices button.</summary>

@@ -32,7 +32,7 @@ Luna Profit Board shows up in the installer, along with the others.
   Food, Housing), or Any category. **Job** is one crafting job, or Any job.
   Neither is required.
 - **Show top** is how many rows the table shows: 10, 30, 50 or 100. The top rows
-  follow whatever column you're sorting by.
+  follow your sort.
 - **Buy materials from** picks where the ingredients are priced. **My region**
   is the default and uses the cheapest unit price in your own data center.
   **All data centers** also checks the data centers you can travel to (Aether
@@ -56,7 +56,10 @@ Luna Profit Board shows up in the installer, along with the others.
 
 **Read the table.**
 
-- Click any column header to sort. There's no combined score.
+- Pick a **Sort by** column and up to three **then by** columns in the row above
+  the table, each with its own direction, so ties on profit can fall back to,
+  say, sales per day. Clicking another column's header sorts by it alone. There's no
+  combined score.
 - Hover a column header to see what that figure means. The dropdowns, filters
   and buttons explain themselves on hover too.
 - Items that can be high quality get a row for NQ and one for HQ.

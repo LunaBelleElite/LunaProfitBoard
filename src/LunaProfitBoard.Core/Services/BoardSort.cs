@@ -27,6 +27,47 @@ public static class BoardSort
     public static IReadOnlyList<BoardRow> Top(IReadOnlyList<BoardRow> rows, BoardColumn column, bool ascending, int count)
         => Order(rows, column, ascending).Take(count).ToList();
 
+    /// <summary>
+    /// Orders rows by each key in turn: a later key only orders rows that tie on every earlier one. At each level, a row with no
+    /// value in that level's column goes after the rows that have one, in either direction; two such rows tie at that level.
+    /// Rows that tie on every key keep their input order. No keys gives the input order.
+    /// </summary>
+    /// <param name="rows">The rows. Not changed.</param>
+    /// <param name="keys">The sort levels, first is the main sort.</param>
+    public static IReadOnlyList<BoardRow> Order(IReadOnlyList<BoardRow> rows, IReadOnlyList<SortKey> keys)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(keys);
+        if (keys.Count == 0 || rows.Count < 2)
+            return rows.ToList();
+        var levels = keys.Select(k => (Key: k, Compare: Compare(k.Column))).ToArray();
+        // LINQ's OrderBy is a documented stable sort, so rows tied on every key keep their order.
+        return rows.OrderBy(r => r, Comparer<BoardRow>.Create((a, b) => CompareLevels(a, b, levels))).ToList();
+    }
+
+    /// <summary>The first <paramref name="count"/> rows of the multi-key order; a count below 1 gives none.</summary>
+    /// <param name="rows">The rows. Not changed.</param>
+    /// <param name="keys">The sort levels.</param>
+    /// <param name="count">How many rows to keep.</param>
+    public static IReadOnlyList<BoardRow> Top(IReadOnlyList<BoardRow> rows, IReadOnlyList<SortKey> keys, int count)
+        => Order(rows, keys).Take(count).ToList();
+
+    private static int CompareLevels(BoardRow a, BoardRow b, (SortKey Key, Comparison<BoardRow> Compare)[] levels)
+    {
+        foreach (var (key, compare) in levels)
+        {
+            var blankA = IsBlank(a, key.Column);
+            var blankB = IsBlank(b, key.Column);
+            if (blankA && blankB) continue;
+            if (blankA) return 1;
+            if (blankB) return -1;
+            // Descending swaps the arguments rather than negating, as TableSort does.
+            var result = key.Descending ? compare(b, a) : compare(a, b);
+            if (result != 0) return result;
+        }
+        return 0;
+    }
+
     /// <summary>Reads a saved column name (ignoring case); anything that is not a column name, numbers included, gives the fallback.</summary>
     /// <param name="name">The saved text.</param>
     /// <param name="fallback">What to use when the text is not a column name.</param>

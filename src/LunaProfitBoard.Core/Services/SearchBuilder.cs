@@ -1,5 +1,7 @@
 using System.Globalization;
 using LunaProfitBoard.Core.Models;
+// System.Globalization also has a SortKey.
+using SortKey = LunaProfitBoard.Core.Models.SortKey;
 
 namespace LunaProfitBoard.Core.Services;
 
@@ -170,5 +172,16 @@ public static class SearchBuilder
     {
         var visible = RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert, player, controls.HideBookNotOwned, controls.OnlyCanCraft);
         return new ResultView(BoardSort.Top(visible, column, ascending, controls.ShowTop), visible.Count);
+    }
+
+    /// <summary>The rows to show: hidden kinds dropped, then sorted by every key in turn, then the show-top cut.</summary>
+    /// <param name="rows">The priced rows.</param>
+    /// <param name="controls">The controls (hide filters and show-top count).</param>
+    /// <param name="keys">The sort levels, first is the main sort.</param>
+    /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
+    public static ResultView View(IReadOnlyList<BoardRow> rows, SearchControls controls, IReadOnlyList<SortKey> keys, PlayerCrafting? player = null)
+    {
+        var visible = RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert, player, controls.HideBookNotOwned, controls.OnlyCanCraft);
+        return new ResultView(BoardSort.Top(visible, keys, controls.ShowTop), visible.Count);
     }
 }

@@ -39,8 +39,10 @@ internal sealed class BoardWindow : Window
     private readonly SummaryDebounce<SummaryKey> debounce = new(SummaryDelay);
     private bool confirmFetchAll;
     private bool dirty;
-    private BoardColumn sortColumn;
-    private bool sortDescending;
+    // The sort levels, "Sort by" first; never empty. Replaced, never changed in place.
+    private IReadOnlyList<SortKey> sortKeys;
+    // True when the levels changed from the sort row (or at start), so the table's header arrow must be set to the main sort.
+    private bool syncHeaderSort = true;
     private readonly HashSet<(uint Recipe, Quality Quality)> ticked = new();
     private readonly Dictionary<(uint Recipe, Quality Quality), int> quantities = new();
     private string exportNote = "";
@@ -54,8 +56,7 @@ internal sealed class BoardWindow : Window
     private ResultView shown = new([], 0);
     private long cacheVersion = -1;
     private SearchControls? cacheControls;
-    private bool cacheDescending;
-    private BoardColumn cacheColumn;
+    private IReadOnlyList<SortKey>? cacheSortKeys;
     private long cachePlayerVersion = -2;
 
     internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl, IPlayerCraftingSource crafting)
@@ -74,8 +75,7 @@ internal sealed class BoardWindow : Window
             MinimumSize = new Vector2(720, 420),
             MaximumSize = new Vector2(10000, 10000),
         };
-        sortColumn = BoardSort.ParseColumn(config.SortColumn, BoardColumn.Profit);
-        sortDescending = config.SortDescending;
+        sortKeys = SortKeys.Parse(config.SortOrder, config.SortColumn, config.SortDescending);
         controls = SearchBuilder.Normalize(new SearchControls(
             config.CategoryKey, config.JobName, config.ShowTop,
             config.LevelRangeOn, config.MinLevel, config.MaxLevel,
@@ -120,6 +120,19 @@ internal sealed class BoardWindow : Window
         config.HideBookNotOwned = next.HideBookNotOwned;
         config.OnlyCanCraft = next.OnlyCanCraft;
         dirty = true;
+    }
+
+    /// <summary>Takes new sort levels and saves them. A change from the sort row also moves the table's header arrow.</summary>
+    private void SetSort(IReadOnlyList<SortKey> next, bool fromHeader)
+    {
+        if (next.SequenceEqual(sortKeys)) return;
+        sortKeys = next;
+        config.SortOrder = SortKeys.Format(next);
+        config.SortColumn = next[0].Column.ToString();
+        config.SortDescending = next[0].Descending;
+        dirty = true;
+        if (!fromHeader)
+            syncHeaderSort = true;
     }
 
     public override void Draw()
@@ -516,15 +529,14 @@ internal sealed class BoardWindow : Window
         }
 
         var playerVersion = player?.Version ?? -1;
-        if (cacheVersion != snap.ResultVersion || cacheControls != controls || cacheColumn != sortColumn || cacheDescending != sortDescending
+        if (cacheVersion != snap.ResultVersion || cacheControls != controls || cacheSortKeys is null || !cacheSortKeys.SequenceEqual(sortKeys)
             || cachePlayerVersion != playerVersion)
         {
-            shown = SearchBuilder.View(snap.Result?.Rows ?? [], controls, sortColumn, !sortDescending, player);
+            shown = SearchBuilder.View(snap.Result?.Rows ?? [], controls, sortKeys, player);
             cachePlayerVersion = playerVersion;
             cacheVersion = snap.ResultVersion;
             cacheControls = controls;
-            cacheColumn = sortColumn;
-            cacheDescending = sortDescending;
+            cacheSortKeys = sortKeys;
         }
         return shown.Rows;
     }
@@ -538,6 +550,7 @@ internal sealed class BoardWindow : Window
             return;
         }
         ImGui.TextDisabled(SearchText.ShownLine(rows.Count, shown.Total));
+        DrawSortRow();
         if (rows.Count == 0)
             return;
 
@@ -557,15 +570,24 @@ internal sealed class BoardWindow : Window
                 var columnFlags = ImGuiTableColumnFlags.None;
                 if (column == BoardColumn.Name)
                     columnFlags |= ImGuiTableColumnFlags.WidthFixed;
-                if (column == sortColumn)
-                {
+                var isMain = column == sortKeys[0].Column;
+                if (isMain)
                     columnFlags |= ImGuiTableColumnFlags.DefaultSort;
-                    if (sortDescending)
-                        columnFlags |= ImGuiTableColumnFlags.PreferSortDescending;
-                }
+                // A first header click starts the same way as a dropdown pick: numbers highest first, Item and Job A to Z.
+                if (isMain ? sortKeys[0].Descending : SortKeys.DefaultDescending(column))
+                    columnFlags |= ImGuiTableColumnFlags.PreferSortDescending;
                 ImGui.TableSetupColumn(RowFormat.Header(column), columnFlags, column == BoardColumn.Name ? 220f * ImGuiHelpers.GlobalScale : 0f);
             }
             ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort, 90f * ImGuiHelpers.GlobalScale);
+            // DefaultSort only applies the first time ImGui sees the table, and ImGui keeps its own saved header sort, so the
+            // arrow is set from the main sort here whenever the sort row (or loading) changed it. ReadSort then sees a dirty spec
+            // equal to the main sort, which SortKeys.FromHeader treats as no click.
+            if (syncHeaderSort)
+            {
+                ImGuiP.TableSetColumnSortDirection(FirstDataColumn + Array.IndexOf(Columns, sortKeys[0].Column),
+                    sortKeys[0].Descending ? ImGuiSortDirection.Descending : ImGuiSortDirection.Ascending, false);
+                syncHeaderSort = false;
+            }
             DrawHeaderRow();
             ReadSort();
 
@@ -601,28 +623,71 @@ internal sealed class BoardWindow : Window
         }
     }
 
-    /// <summary>Takes the column and direction the user clicked. The sort is applied to the cached rows on the next frame.</summary>
+    /// <summary>
+    /// Takes a header click: a click on the main column's header flips its direction and keeps the then-by levels; any other
+    /// header becomes the only sort level. Read only when ImGui marks the sort changed.
+    /// </summary>
     private void ReadSort()
     {
         var specs = ImGui.TableGetSortSpecs();
-        if (specs.IsNull || specs.SpecsCount < 1)
+        if (specs.IsNull || !specs.SpecsDirty)
             return;
-        var spec = specs.Specs;
-        var index = spec.ColumnIndex - FirstDataColumn;
-        if (index >= 0 && index < Columns.Length)
+        if (specs.SpecsCount >= 1)
         {
-            var column = Columns[index];
-            var descending = spec.SortDirection == ImGuiSortDirection.Descending;
-            if (column != sortColumn || descending != sortDescending)
-            {
-                sortColumn = column;
-                sortDescending = descending;
-                config.SortColumn = column.ToString();
-                config.SortDescending = descending;
-                dirty = true;
-            }
+            var spec = specs.Specs;
+            var index = spec.ColumnIndex - FirstDataColumn;
+            if (index >= 0 && index < Columns.Length)
+                SetSort(SortKeys.FromHeader(sortKeys, Columns[index], spec.SortDirection == ImGuiSortDirection.Descending), fromHeader: true);
         }
         specs.SpecsDirty = false;
+    }
+
+    /// <summary>
+    /// "Sort by" and three "then by" levels on one row: a column dropdown and a direction arrow each. The dropdowns share the
+    /// width the labels and arrows leave, so the row fits the narrowest window; a cut-off name is shown in full on hover.
+    /// Applied from the next frame.
+    /// </summary>
+    private void DrawSortRow()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var comboWidth = SortKeys.ComboWidth(ImGui.GetContentRegionAvail().X, ImGui.CalcTextSize(SearchText.SortByLabel).X,
+            ImGui.CalcTextSize(SearchText.ThenByLabel).X, ImGui.GetFrameHeight(), ImGui.GetStyle().ItemSpacing.X, 140f * scale);
+        var next = sortKeys;
+        for (var level = 0; level < SortKeys.MaxLevels; level++)
+        {
+            if (level > 0) ImGui.SameLine();
+            var used = level < sortKeys.Count;
+            ImGui.TextUnformatted(level == 0 ? SearchText.SortByLabel : SearchText.ThenByLabel);
+            ImGui.SameLine();
+            // A level after the first "(none)" cannot be set yet: levels have no gaps.
+            ImGui.BeginDisabled(level > sortKeys.Count);
+            ImGui.SetNextItemWidth(comboWidth);
+            if (ImGui.BeginCombo("##sortLevel" + level, used ? RowFormat.Header(sortKeys[level].Column) : SearchText.NoSortLevel))
+            {
+                if (level > 0 && ImGui.Selectable(SearchText.NoSortLevel, !used))
+                    next = SortKeys.Set(sortKeys, level, null);
+                foreach (var column in SortKeys.Choices(sortKeys, level))
+                {
+                    if (ImGui.Selectable(RowFormat.Header(column), used && sortKeys[level].Column == column))
+                        next = SortKeys.Set(sortKeys, level, column);
+                }
+                ImGui.EndCombo();
+            }
+            // Read while disabled, shown after EndDisabled so the hover text is not drawn faded.
+            var comboHovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+            ImGui.EndDisabled();
+            if (comboHovered)
+                ImGui.SetTooltip(SearchText.SortLevelTooltip(level, used ? sortKeys[level].Column : null));
+            if (used)
+            {
+                ImGui.SameLine();
+                if (ImGui.ArrowButton("##sortDir" + level, sortKeys[level].Descending ? ImGuiDir.Down : ImGuiDir.Up))
+                    next = SortKeys.ToggleDirection(sortKeys, level);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(SearchText.SortDirectionTooltip(sortKeys[level].Descending));
+            }
+        }
+        SetSort(next, fromHeader: false);
     }
 
     private void DrawRow(BoardRow row, RefreshSnapshot snap)

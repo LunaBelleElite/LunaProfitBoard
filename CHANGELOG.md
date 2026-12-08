@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0.0 - 2026-12-08
+
+- **Sort by more than one column.** Above the table you can now pick a **Sort by** column and up to three **then by** columns, each with its own up or down arrow. Ties on the first column are ordered by the next, and so on.
+- Clicking the header of the column you're sorting by flips its direction and keeps your then-by columns. Clicking any other header sorts by that column alone. A number column's header sorts highest first, the same as the sort row.
+- Your sort is remembered between sessions, and the one-column sort you had before carries over.
+
 ## 0.14.0.0 - 2026-12-07
 
 - The board now knows what your character can craft. Master-book recipes only say `[book not owned]` when you're missing the book, and hovering an item name tells you what's stopping you: your level, the book, or a recipe you haven't learned yet.

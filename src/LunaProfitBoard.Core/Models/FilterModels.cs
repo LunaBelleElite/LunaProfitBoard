@@ -70,6 +70,11 @@ public enum BoardColumn
     Flags,
 }
 
+/// <summary>One level of the board sort: a column and its direction.</summary>
+/// <param name="Column">The column.</param>
+/// <param name="Descending">True for highest first.</param>
+public readonly record struct SortKey(BoardColumn Column, bool Descending);
+
 /// <summary>A ticked board row and how many crafts of it to export.</summary>
 /// <param name="RecipeId">The row's recipe id.</param>
 /// <param name="Quantity">Crafts wanted; below 1 counts as 1.</param>

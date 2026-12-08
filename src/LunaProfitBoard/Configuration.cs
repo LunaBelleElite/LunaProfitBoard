@@ -38,11 +38,14 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>The most matching items one search prices; the highest recipe levels are kept. Default 100 (one request). Use int.MaxValue for no cap.</summary>
     public int FetchCap { get; set; } = LunaProfitBoard.Core.Models.RefreshRequest.DefaultFetchCap;
 
-    /// <summary>Saved sort column name; empty means the window's own default.</summary>
+    /// <summary>The main sort column's name, kept equal to the first entry of <see cref="SortOrder"/> so an older build still reads a sensible sort. Read only when <see cref="SortOrder"/> has nothing usable (an older file).</summary>
     public string SortColumn { get; set; } = "Profit";
 
-    /// <summary>True for descending order. Default: true, best first.</summary>
+    /// <summary>The main sort's direction, kept equal to the first entry of <see cref="SortOrder"/>. Default: true, best first.</summary>
     public bool SortDescending { get; set; } = true;
+
+    /// <summary>The sort levels, "Sort by" first, at most four, each "&lt;column name&gt; desc" or "&lt;column name&gt; asc". Empty in an older file, which then loads one level from SortColumn and SortDescending. Kept empty by default so a loader that adds to an existing list cannot double it.</summary>
+    public List<string> SortOrder { get; set; } = new();
 
     // Search controls (plan task 17). An older file lacks these and loads the defaults, which search every category and job.
 
@@ -83,6 +86,7 @@ public sealed class Configuration : IPluginConfiguration
         MaxLevelByJob ??= new();
         SelectedCategoryIds ??= new();
         SortColumn ??= "Profit";
+        SortOrder ??= new();
         CategoryKey ??= "any";
         JobName ??= "";
         NameContains ??= "";

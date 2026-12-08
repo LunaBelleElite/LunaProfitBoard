@@ -116,6 +116,27 @@ public class TooltipTextTests
         Assert.Equal("Clears every tick.", SearchText.UntickAllTooltip);
     }
 
+    [Fact]
+    public void Sort_row_texts_are_pinned()
+    {
+        Assert.Equal("Sort by", SearchText.SortByLabel);
+        Assert.Equal("then by", SearchText.ThenByLabel);
+        Assert.Equal("(none)", SearchText.NoSortLevel);
+        Assert.Equal("The column the table is sorted by first. Clicking another column's header sets this and clears the then-by columns; clicking this column's header flips its direction.", SearchText.SortByTooltip);
+        Assert.Equal("Orders rows that are equal in every column before this one. (none) adds no more sorting. Rows with no value in this column go last.", SearchText.ThenByTooltip);
+        Assert.Equal("Highest first, or Z to A for names. Click for lowest first.", SearchText.SortDirectionTooltip(true));
+        Assert.Equal("Lowest first, or A to Z for names. Click for highest first.", SearchText.SortDirectionTooltip(false));
+    }
+
+    // The combos are narrow enough to fit the smallest window, so a long column name can be cut off; the hover text names it in full.
+    [Fact]
+    public void A_sort_level_hover_names_the_full_column_then_says_what_the_level_does()
+    {
+        Assert.Equal("Home average sale\n" + SearchText.SortByTooltip, SearchText.SortLevelTooltip(0, BoardColumn.HomeAverageSale));
+        Assert.Equal("Item\n" + SearchText.ThenByTooltip, SearchText.SortLevelTooltip(1, BoardColumn.Name));
+        Assert.Equal(SearchText.ThenByTooltip, SearchText.SortLevelTooltip(3, null));
+    }
+
     // The window cannot run under test, so this is a text guard: the header row is drawn by hand (ImGui's own header row has no
     // hook for hover text), and each header asks Core for its tooltip.
     [Fact]
