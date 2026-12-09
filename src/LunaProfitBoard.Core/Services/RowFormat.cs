@@ -71,17 +71,24 @@ public static class RowFormat
     /// <summary>A whole-gil amount rounded half away from zero, or blank when unknown.</summary>
     /// <param name="value">The amount.</param>
     public static string Gil(decimal? value)
-        => value is { } v ? Math.Round(v, 0, MidpointRounding.AwayFromZero).ToString("N0", Inv) : "";
+        => ShownWhole(value) is { } v ? v.ToString("N0", Inv) : "";
 
     /// <summary>A margin with one decimal (half away from zero), or blank when unknown.</summary>
     /// <param name="value">The margin in percent.</param>
     public static string Percent(decimal? value)
-        => value is { } v ? Math.Round(v, 1, MidpointRounding.AwayFromZero).ToString("N1", Inv) : "";
+        => ShownTenths(value) is { } v ? v.ToString("N1", Inv) : "";
 
     /// <summary>A per-day figure with one decimal, or blank when unknown.</summary>
     /// <param name="value">The figure.</param>
     public static string PerDay(double? value)
-        => ToDecimal(value) is { } v ? Math.Round(v, 1, MidpointRounding.AwayFromZero).ToString("N1", Inv) : "";
+        => ShownTenths(value) is { } v ? v.ToString("N1", Inv) : "";
+
+    // The rounded figures the cells show. BoardSort compares these, so two rows that read the same tie and the next sort key
+    // orders them; null is exactly when the cell is blank.
+    internal static decimal? ShownWhole(decimal? value) => value is { } v ? Math.Round(v, 0, MidpointRounding.AwayFromZero) : null;
+    internal static decimal? ShownWhole(double? value) => ShownWhole(ToDecimal(value));
+    internal static decimal? ShownTenths(decimal? value) => value is { } v ? Math.Round(v, 1, MidpointRounding.AwayFromZero) : null;
+    internal static decimal? ShownTenths(double? value) => ShownTenths(ToDecimal(value));
 
     // Not a number, infinite or beyond what a decimal holds reads as unknown rather than throwing inside the draw.
     private static decimal? ToDecimal(double? value)
@@ -96,9 +103,27 @@ public static class RowFormat
     public static string Age(TimeSpan? age)
     {
         if (age is not { } a) return "unknown";
-        if (a < TimeSpan.FromHours(1)) return ((int)Math.Max(0, a.TotalMinutes)).ToString(Inv) + "m";
-        if (a < TimeSpan.FromHours(48)) return ((int)a.TotalHours).ToString(Inv) + "h";
-        return ((int)a.TotalDays).ToString(Inv) + "d";
+        var (amount, unit) = AgeParts(a);
+        return amount.ToString(Inv) + unit;
+    }
+
+    // The age as the cell shows it, cut to its whole minutes, hours or days; what BoardSort compares.
+    internal static TimeSpan ShownAge(TimeSpan age)
+    {
+        var (amount, unit) = AgeParts(age);
+        return unit switch
+        {
+            'm' => TimeSpan.FromMinutes(amount),
+            'h' => TimeSpan.FromHours(amount),
+            _ => TimeSpan.FromDays(amount),
+        };
+    }
+
+    private static (int Amount, char Unit) AgeParts(TimeSpan a)
+    {
+        if (a < TimeSpan.FromHours(1)) return ((int)Math.Max(0, a.TotalMinutes), 'm');
+        if (a < TimeSpan.FromHours(48)) return ((int)a.TotalHours, 'h');
+        return ((int)a.TotalDays, 'd');
     }
 
     /// <summary>NQ or HQ.</summary>

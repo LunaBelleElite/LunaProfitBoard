@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0.1 - 2026-12-08
+
+- Rows that show the same number now count as tied, so your **then by** column sorts them. Two items both showing 1.0 sales per day used to stay in their hidden 1.04-versus-0.96 order instead of falling back to margin.
+
 ## 0.15.0.0 - 2026-12-08
 
 - **Sort by more than one column.** Above the table you can now pick a **Sort by** column and up to three **then by** columns, each with its own up or down arrow. Ties on the first column are ordered by the next, and so on.

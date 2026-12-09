@@ -6,7 +6,8 @@ namespace LunaProfitBoard.Core.Services;
 public static class BoardSort
 {
     /// <summary>
-    /// Orders rows by a column. Rows with no value in it always come last, in either direction, in their original order.
+    /// Orders rows by a column, comparing each figure as its cell shows it (rounded, or the age cut to whole units), so rows that
+    /// read the same tie. Rows with no value (a blank cell, or an unknown data age) always come last, in either direction, in their original order.
     /// Ties keep their order in both directions (see <see cref="TableSort"/>).
     /// </summary>
     /// <param name="rows">The rows. Not changed.</param>
@@ -83,15 +84,17 @@ public static class BoardSort
         BoardColumn.Cost => r.Cost is null,
         BoardColumn.Profit => r.Profit is null,
         BoardColumn.Margin => r.MarginPercent is null,
-        BoardColumn.HomeSalesPerDay => r.HomeSalesPerDay is null,
-        BoardColumn.DcSalesPerDay => r.DcSalesPerDay is null,
-        BoardColumn.HomeAverageSale => r.HomeAverageSale is null,
+        // A figure the cell shows blank (not a number, infinite, too big) is blank here too.
+        BoardColumn.HomeSalesPerDay => RowFormat.ShownTenths(r.HomeSalesPerDay) is null,
+        BoardColumn.DcSalesPerDay => RowFormat.ShownTenths(r.DcSalesPerDay) is null,
+        BoardColumn.HomeAverageSale => RowFormat.ShownWhole(r.HomeAverageSale) is null,
         BoardColumn.Ingredients => r.Ingredients is null,
         BoardColumn.DataAge => r.DataAge is null,
         _ => false,
     };
 
-    // Only called for rows that are not blank in the column, so the .Value reads are safe.
+    // Only called for rows that are not blank in the column, so the .Value reads are safe. A column whose cell rounds or cuts
+    // its figure compares the figure as shown (owner ruling, 2026-12-08), so rows that read the same tie and the next key orders them.
     private static Comparison<BoardRow> Compare(BoardColumn column) => column switch
     {
         BoardColumn.Name => (a, b) => TableSort.CompareText(a.Name, b.Name),
@@ -99,17 +102,17 @@ public static class BoardSort
         BoardColumn.Sell => (a, b) => a.Sell!.Value.CompareTo(b.Sell!.Value),
         BoardColumn.Tax => (a, b) => a.Tax!.Value.CompareTo(b.Tax!.Value),
         BoardColumn.Net => (a, b) => a.Net!.Value.CompareTo(b.Net!.Value),
-        BoardColumn.Cost => (a, b) => a.Cost!.Value.CompareTo(b.Cost!.Value),
-        BoardColumn.Profit => (a, b) => a.Profit!.Value.CompareTo(b.Profit!.Value),
-        BoardColumn.Margin => (a, b) => a.MarginPercent!.Value.CompareTo(b.MarginPercent!.Value),
-        BoardColumn.HomeSalesPerDay => (a, b) => a.HomeSalesPerDay!.Value.CompareTo(b.HomeSalesPerDay!.Value),
-        BoardColumn.DcSalesPerDay => (a, b) => a.DcSalesPerDay!.Value.CompareTo(b.DcSalesPerDay!.Value),
-        BoardColumn.HomeAverageSale => (a, b) => a.HomeAverageSale!.Value.CompareTo(b.HomeAverageSale!.Value),
+        BoardColumn.Cost => (a, b) => RowFormat.ShownWhole(a.Cost)!.Value.CompareTo(RowFormat.ShownWhole(b.Cost)!.Value),
+        BoardColumn.Profit => (a, b) => RowFormat.ShownWhole(a.Profit)!.Value.CompareTo(RowFormat.ShownWhole(b.Profit)!.Value),
+        BoardColumn.Margin => (a, b) => RowFormat.ShownTenths(a.MarginPercent)!.Value.CompareTo(RowFormat.ShownTenths(b.MarginPercent)!.Value),
+        BoardColumn.HomeSalesPerDay => (a, b) => RowFormat.ShownTenths(a.HomeSalesPerDay)!.Value.CompareTo(RowFormat.ShownTenths(b.HomeSalesPerDay)!.Value),
+        BoardColumn.DcSalesPerDay => (a, b) => RowFormat.ShownTenths(a.DcSalesPerDay)!.Value.CompareTo(RowFormat.ShownTenths(b.DcSalesPerDay)!.Value),
+        BoardColumn.HomeAverageSale => (a, b) => RowFormat.ShownWhole(a.HomeAverageSale)!.Value.CompareTo(RowFormat.ShownWhole(b.HomeAverageSale)!.Value),
         BoardColumn.Ingredients => (a, b) => a.Ingredients!.Value.CompareTo(b.Ingredients!.Value),
         BoardColumn.Steps => (a, b) => a.Steps.CompareTo(b.Steps),
         BoardColumn.Job => (a, b) => TableSort.CompareText(a.CraftJob, b.CraftJob),
         BoardColumn.Level => (a, b) => a.Level.CompareTo(b.Level),
-        BoardColumn.DataAge => (a, b) => a.DataAge!.Value.CompareTo(b.DataAge!.Value),
+        BoardColumn.DataAge => (a, b) => RowFormat.ShownAge(a.DataAge!.Value).CompareTo(RowFormat.ShownAge(b.DataAge!.Value)),
         BoardColumn.Flags => (a, b) => ((int)a.Flags).CompareTo((int)b.Flags),
         _ => (_, _) => 0,
     };
