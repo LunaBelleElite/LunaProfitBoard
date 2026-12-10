@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0.0 - 2026-12-10
+
+- **Materials are priced for the amount a craft really needs.** The board used to cost every material at its single cheapest unit, so one lone cheap listing could make a recipe look far better than it is. It now looks at the listings and prices the cheapest units you'd have to buy, moving up to the next listing when the first runs out.
+- Two new flags in the Flags column. **Unit price** means a material's listings couldn't be fetched, so it was priced at its cheapest single listing and the cost may be too low. **Short supply** means fewer of a material are listed than one craft needs.
+- Searches make more requests than before, because listings are fetched on top of prices. The line under the controls counts them.
+
 ## 0.15.0.1 - 2026-12-08
 
 - Rows that show the same number now count as tied, so your **then by** column sorts them. Two items both showing 1.0 sales per day used to stay in their hidden 1.04-versus-0.96 order instead of falling back to margin.

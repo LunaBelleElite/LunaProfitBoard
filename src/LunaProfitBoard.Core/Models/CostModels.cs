@@ -27,13 +27,15 @@ public sealed record PartChoice(uint ItemId, PartSource Source, decimal? UnitCos
 /// <param name="BoughtItemIds">Items that must be bought, excluding crystals.</param>
 /// <param name="CraftedRecipeIds">Recipes that must be crafted, including this one.</param>
 /// <param name="UnavailableItemIds">Items that can be neither bought nor crafted.</param>
+/// <param name="Notes">Notes from pricing the bought parts and crystals of the chosen tree.</param>
 public sealed record RecipeCost(
     uint RecipeId,
     uint ResultItemId,
     decimal? UnitCost,
     IReadOnlySet<uint> BoughtItemIds,
     IReadOnlySet<uint> CraftedRecipeIds,
-    IReadOnlySet<uint> UnavailableItemIds);
+    IReadOnlySet<uint> UnavailableItemIds,
+    BuyNote Notes = BuyNote.None);
 
 /// <summary>The planner's output: a choice per part and a cost per recipe.</summary>
 /// <param name="Parts">Choices keyed by item id.</param>

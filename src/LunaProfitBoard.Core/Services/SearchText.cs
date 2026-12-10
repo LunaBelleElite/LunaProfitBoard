@@ -26,7 +26,7 @@ public static class SearchText
     public static string MaterialScopeTooltip(MaterialScope scope, string? homeDataCenter)
     {
         if (scope != MaterialScope.AllDataCenters)
-            return "Cheapest listing in your own data center.";
+            return "Listings in your own data center, enough for one craft.";
         var names = MaterialScopes.ExtraDataCenters(homeDataCenter);
         return "Also checks the data centers you can travel to (needs Data Center Travel): "
             + (names.Count == 0 ? "none for your data center" : string.Join(", ", names)) + ".";

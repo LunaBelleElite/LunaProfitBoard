@@ -1,0 +1,31 @@
+{
+  "itemIDs": [101, 102, 103, 104],
+  "items": {
+    "101": {
+      "itemID": 101,
+      "listings": [
+        { "pricePerUnit": 120, "quantity": 5 },
+        { "pricePerUnit": 100, "quantity": 20 }
+      ]
+    },
+    "102": {
+      "itemID": 102,
+      "listings": [
+        { "pricePerUnit": 0, "quantity": 3 },
+        { "pricePerUnit": 50, "quantity": 0 },
+        { "pricePerUnit": -4, "quantity": 2 },
+        { "quantity": 9 },
+        { "pricePerUnit": 70 },
+        { "pricePerUnit": "80", "quantity": 1 },
+        { "pricePerUnit": 90.5, "quantity": 1 },
+        { "pricePerUnit": 90, "quantity": 1.5 },
+        { "pricePerUnit": 60, "quantity": 4 }
+      ]
+    },
+    "103": {
+      "itemID": 103,
+      "listings": []
+    }
+  },
+  "unresolvedItems": [104]
+}

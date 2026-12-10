@@ -1,0 +1,7 @@
+[
+  { "name": "Alpha", "region": "Europe", "worlds": [11, 12, 13] },
+  { "name": "Beta", "region": "Japan", "worlds": [21, "x", 22, 3.5, -1] },
+  { "region": "Nowhere", "worlds": [31] },
+  { "name": "  ", "region": "Nowhere", "worlds": [32] },
+  { "name": "Gamma", "worlds": [] }
+]

@@ -18,9 +18,10 @@ public class MaterialScopeControlsTests
         Assert.Equal("Buy materials from", SearchText.BuyMaterialsFrom);
     }
 
+    // Superseded 2026-12-10 (stack-aware material pricing T4). Before: "Cheapest listing in your own data center."
     [Fact]
     public void My_region_tooltip_is_plain()
-        => Assert.Equal("Cheapest listing in your own data center.", SearchText.MaterialScopeTooltip(MaterialScope.MyRegion, "Aether"));
+        => Assert.Equal("Listings in your own data center, enough for one craft.", SearchText.MaterialScopeTooltip(MaterialScope.MyRegion, "Aether"));
 
     [Theory]
     [InlineData("Aether", "Chaos, Materia")]

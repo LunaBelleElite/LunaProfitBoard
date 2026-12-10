@@ -400,4 +400,236 @@ public class CraftCostPlannerTests
             item => prices.TryGetValue(item, out var p) ? p : null,
             crystals.Contains);
     }
+
+    // ---- quantity overload: each part is priced for the units one synthesis of the root needs ----
+
+    [Fact]
+    public void Quantity_RootIngredient_IsQuotedAtItsAmount()
+    {
+        var w = new QuantityWorld().Quote(10, q => 10m + q);   // unit cost 10 + q
+        var root = World.Recipe(1001, makes: 100, yield: 1, (10, 3));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(3, w.Asks(10)[0]);
+        Assert.Equal(39m, plan.Recipes[1001].UnitCost);         // 3 x (10 + 3)
+    }
+
+    [Fact]
+    public void Quantity_Parts_IsTheUnitView()
+    {
+        var w = new QuantityWorld().Quote(10, q => 10m + q);
+        var root = World.Recipe(1001, makes: 100, yield: 1, (10, 3));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(new PartChoice(10, PartSource.Buy, 11m, null), plan.Parts[10]);   // 10 + 1, not 10 + 3
+        Assert.Equal(new[] { 3, 1 }, w.Asks(10));               // the tree's ask, then the unit view's
+    }
+
+    [Fact]
+    public void Quantity_TwoOfAYieldThreePart_TakesOneSynthesis()
+    {
+        var w = new QuantityWorld().Price(10, 100m).Price(30, 3m);
+        w.Sub(1011, makes: 10, yield: 3, (30, 4));              // ceil(2 / 3) = 1 synthesis: 30 needed x 4
+        var root = World.Recipe(1001, makes: 100, yield: 1, (10, 2));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(4, w.Asks(30)[0]);
+        Assert.Equal(8m, plan.Recipes[1001].UnitCost);          // 10 = 4 x 3 / 3 = 4; 2 x 4
+    }
+
+    [Fact]
+    public void Quantity_SevenOfAYieldThreePart_TakesThreeSyntheses()
+    {
+        var w = new QuantityWorld().Price(10, 1000m).Quote(30, q => q);   // unit cost = q
+        w.Sub(1011, makes: 10, yield: 3, (30, 4));              // ceil(7 / 3) = 3 syntheses: 30 needed x 12
+        var root = World.Recipe(1001, makes: 100, yield: 1, (10, 7));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(12, w.Asks(30)[0]);
+        Assert.Equal(112m, plan.Recipes[1001].UnitCost);        // 10 = 12 x 4 / 3 = 16; 7 x 16
+    }
+
+    [Fact]
+    public void Quantity_RootYield_StillDivides_AndTheRootIsOneSynthesis()
+    {
+        var w = new QuantityWorld().Price(10, 10m);
+        var root = World.Recipe(1001, makes: 100, yield: 2, (10, 3));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(3, w.Asks(10)[0]);                         // one synthesis: 3, not 3 x 2
+        Assert.Equal(15m, plan.Recipes[1001].UnitCost);         // 3 x 10 / 2
+    }
+
+    [Fact]
+    public void Quantity_QuoteRisingWithQuantity_CanFlipBuyToCraft()
+    {
+        var w = new QuantityWorld().Quote(10, q => 2m * q).Price(20, 5m);
+        w.Sub(1011, makes: 10, yield: 1, (20, 1));              // craft 10 = 5 at any quantity
+        var few = World.Recipe(1001, makes: 100, yield: 1, (10, 1));    // buy 2 beats craft 5
+        var many = World.Recipe(1002, makes: 101, yield: 1, (10, 10));  // buy 20 loses to craft 5
+
+        var plan = w.Plan(few, many);
+
+        Assert.Equal(2m, plan.Recipes[1001].UnitCost);
+        Assert.Equal(new uint[] { 10 }, Sorted(plan.Recipes[1001].BoughtItemIds));
+        Assert.Equal(new uint[] { 1001 }, Sorted(plan.Recipes[1001].CraftedRecipeIds));
+        Assert.Equal(50m, plan.Recipes[1002].UnitCost);         // 10 x 5
+        Assert.Equal(new uint[] { 20 }, Sorted(plan.Recipes[1002].BoughtItemIds));
+        Assert.Equal(new uint[] { 1002, 1011 }, Sorted(plan.Recipes[1002].CraftedRecipeIds));
+    }
+
+    [Fact]
+    public void Quantity_SameQuantityAcrossRoots_IsWorkedOutOnce_ADifferentOneAgain()
+    {
+        var w = new QuantityWorld().Quote(10, q => q);
+        var a = World.Recipe(1001, makes: 100, yield: 1, (10, 3));
+        var b = World.Recipe(1002, makes: 101, yield: 1, (10, 3));
+        var c = World.Recipe(1003, makes: 102, yield: 1, (10, 5));
+
+        var plan = w.Plan(a, b, c);
+
+        Assert.Equal(1, w.AskCount(10, 3));
+        Assert.Equal(1, w.AskCount(10, 5));
+        Assert.Equal(9m, plan.Recipes[1001].UnitCost);          // 3 x 3
+        Assert.Equal(9m, plan.Recipes[1002].UnitCost);
+        Assert.Equal(25m, plan.Recipes[1003].UnitCost);         // 5 x 5
+    }
+
+    [Fact]
+    public void Quantity_NotesFromADeepBoughtPartAndACrystal_ReachTheRoot()
+    {
+        var w = new QuantityWorld().Price(10, 100m).Price(30, 1m, BuyNote.ShortSupply)
+            .Price(2, 0.5m, BuyNote.UnitPriceFallback).Crystal(2);
+        w.Sub(1011, makes: 10, yield: 1, (30, 2), (2, 3));      // craft 10 = 2 + 1.5 = 3.5, buy 100
+        var root = World.Recipe(1001, makes: 100, yield: 1, (10, 1));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(3.5m, plan.Recipes[1001].UnitCost);
+        Assert.Equal(BuyNote.ShortSupply | BuyNote.UnitPriceFallback, plan.Recipes[1001].Notes);
+    }
+
+    [Fact]
+    public void Quantity_NotesFromALosingOption_DoNotReachTheRoot()
+    {
+        var w = new QuantityWorld()
+            .Price(10, 100m, BuyNote.ShortSupply).Price(20, 5m)          // 10: noted buy loses to craft
+            .Price(11, 1m).Price(21, 5m, BuyNote.UnitPriceFallback);     // 11: clean buy beats noted craft
+        w.Sub(1011, makes: 10, yield: 1, (20, 1));
+        w.Sub(1012, makes: 11, yield: 1, (21, 1));
+        var crafts = World.Recipe(1001, makes: 100, yield: 1, (10, 1));
+        var buys = World.Recipe(1002, makes: 101, yield: 1, (11, 1));
+
+        var plan = w.Plan(crafts, buys);
+
+        Assert.Equal(new uint[] { 1001, 1011 }, Sorted(plan.Recipes[1001].CraftedRecipeIds));
+        Assert.Equal(BuyNote.None, plan.Recipes[1001].Notes);
+        Assert.Equal(new uint[] { 11 }, Sorted(plan.Recipes[1002].BoughtItemIds));
+        Assert.Equal(BuyNote.None, plan.Recipes[1002].Notes);
+    }
+
+    [Fact]
+    public void Quantity_HugeQuantities_AreClampedToIntMax()
+    {
+        var w = new QuantityWorld().Price(30, 1m);
+        w.Sub(1011, makes: 10, yield: 1, (30, 50_000));         // 50,000 x 50,000 needed: past int.MaxValue
+        var root = World.Recipe(1001, makes: 100, yield: 1, (10, 50_000));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(int.MaxValue, w.Asks(30)[0]);
+        Assert.Equal(2_500_000_000m, plan.Recipes[1001].UnitCost);   // 10 = 50,000; 50,000 x 50,000
+    }
+
+    [Fact]
+    public void Quantity_TwoItemLoop_WithNoPrices_IsUnavailable_AndEnds()
+    {
+        var w = new QuantityWorld();
+        w.Sub(1010, makes: 10, yield: 1, (11, 2));              // quantities double round the loop
+        w.Sub(1011, makes: 11, yield: 1, (10, 2));
+        var root = World.Recipe(1001, makes: 100, yield: 1, (10, 2));
+
+        var plan = w.Plan(root);
+
+        Assert.Equal(PartSource.Unavailable, plan.Parts[10].Source);
+        Assert.Equal(PartSource.Unavailable, plan.Parts[11].Source);
+        Assert.Null(plan.Recipes[1001].UnitCost);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Quantity_LoopThroughAnEarlierResult_DoesNotDependOnRootOrder(bool reversed)
+    {
+        // Same shape and numbers as LoopThroughAnEarlierResult_DoesNotDependOnRootOrder, on the quantity overload.
+        var w = new QuantityWorld().Price(10, 50m).Price(12, 100m).Price(13, 1m);
+        w.Sub(1012, makes: 10, yield: 1, (13, 1));
+        w.Sub(1020, makes: 12, yield: 1, (10, 1));
+        var makesTen = World.Recipe(1011, makes: 10, yield: 1, (12, 1));
+        w.Sub(makesTen);
+        var usesTwelve = World.Recipe(1009, makes: 900, yield: 1, (12, 1));
+
+        var plan = reversed ? w.Plan(makesTen, usesTwelve) : w.Plan(usesTwelve, makesTen);
+
+        Assert.Equal(1m, plan.Recipes[1009].UnitCost);
+        Assert.Equal(new uint[] { 13 }, Sorted(plan.Recipes[1009].BoughtItemIds));
+        Assert.Equal(new uint[] { 1009, 1012, 1020 }, Sorted(plan.Recipes[1009].CraftedRecipeIds));
+
+        Assert.Equal(50m, plan.Recipes[1011].UnitCost);
+        Assert.Equal(new uint[] { 10 }, Sorted(plan.Recipes[1011].BoughtItemIds));
+        Assert.Equal(new uint[] { 1011, 1020 }, Sorted(plan.Recipes[1011].CraftedRecipeIds));
+
+        Assert.Equal(new PartChoice(12, PartSource.Craft, 1m, 1020), plan.Parts[12]);
+        Assert.Equal(new PartChoice(10, PartSource.Craft, 1m, 1012), plan.Parts[10]);
+    }
+
+    /// <summary>A world for the quantity overload: quotes may depend on the quantity, and every ask is recorded.</summary>
+    private sealed class QuantityWorld
+    {
+        private readonly Dictionary<uint, List<GameRecipe>> recipesByItem = [];
+        private readonly Dictionary<uint, (Func<int, decimal> UnitCost, BuyNote Notes)> quotes = [];
+        private readonly HashSet<uint> crystals = [];
+        private readonly List<(uint Item, int Quantity)> asks = [];
+
+        public QuantityWorld Price(uint item, decimal unitCost, BuyNote notes = BuyNote.None)
+            => Quote(item, _ => unitCost, notes);
+
+        public QuantityWorld Quote(uint item, Func<int, decimal> unitCost, BuyNote notes = BuyNote.None)
+        {
+            quotes[item] = (unitCost, notes);
+            return this;
+        }
+
+        public QuantityWorld Crystal(uint item) { crystals.Add(item); return this; }
+
+        public void Sub(uint id, uint makes, int yield, params (uint Item, int Amount)[] ingredients)
+            => Sub(World.Recipe(id, makes, yield, ingredients));
+
+        public void Sub(GameRecipe recipe)
+        {
+            if (!recipesByItem.TryGetValue(recipe.ResultItemId, out var list))
+                recipesByItem[recipe.ResultItemId] = list = [];
+            list.Add(recipe);
+        }
+
+        /// <summary>The quantities an item was quoted for, in the order asked.</summary>
+        public int[] Asks(uint item) => asks.Where(a => a.Item == item).Select(a => a.Quantity).ToArray();
+
+        public int AskCount(uint item, int quantity) => asks.Count(a => a.Item == item && a.Quantity == quantity);
+
+        public CostPlan Plan(params GameRecipe[] roots) => CraftCostPlanner.Plan(
+            roots,
+            item => recipesByItem.TryGetValue(item, out var list) ? list : [],
+            (item, quantity) =>
+            {
+                asks.Add((item, quantity));
+                return quotes.TryGetValue(item, out var q) ? new BuyQuote(q.UnitCost(quantity), q.Notes) : null;
+            },
+            crystals.Contains);
+    }
 }

@@ -139,6 +139,9 @@ public class RowFormatTests
         Assert.Equal("Sell from average", RowFormat.FlagText(RowFlags.SellFromAverage));
         Assert.Equal("Cost unknown", RowFormat.FlagText(RowFlags.CostUnknown));
         Assert.Equal("No sell price", RowFormat.FlagText(RowFlags.NoSellPrice));
+        Assert.Equal("Unit price", RowFormat.FlagText(RowFlags.UnitPriceFallback));
+        Assert.Equal("Short supply", RowFormat.FlagText(RowFlags.ShortSupply));
+        Assert.Equal("Cost unknown, Unit price, Short supply", RowFormat.FlagText(RowFlags.ShortSupply | RowFlags.UnitPriceFallback | RowFlags.CostUnknown));
         Assert.Equal("Thin sales, Spike".Replace("Spike", "Price spike"), RowFormat.FlagText(RowFlags.Spike | RowFlags.ThinSales));
     }
 
@@ -152,9 +155,14 @@ public class RowFormatTests
         Assert.Equal("Sell from average: there is no home listing, so the sell price is the home average sale.", RowFormat.FlagTooltip(RowFlags.SellFromAverage));
         Assert.Equal("Cost unknown: a part can be neither bought nor crafted, so the cost is left blank.", RowFormat.FlagTooltip(RowFlags.CostUnknown));
         Assert.Equal("No sell price: there is no home listing and no average sale.", RowFormat.FlagTooltip(RowFlags.NoSellPrice));
+        Assert.Equal("Unit price: a material's listings could not be fetched, so it was priced at its single cheapest listing. The cost may be too low.", RowFormat.FlagTooltip(RowFlags.UnitPriceFallback));
+        Assert.Equal("Short supply: fewer of a material are listed than one craft needs. The missing ones are priced at the highest listing.", RowFormat.FlagTooltip(RowFlags.ShortSupply));
         Assert.Equal(
             "Thin sales: fewer than 0.5 sales a day on the home world.\nStale: the home world data is over 24 hours old, or missing.",
             RowFormat.FlagTooltip(RowFlags.Stale | RowFlags.ThinSales));
+        Assert.Equal(
+            "Unit price: a material's listings could not be fetched, so it was priced at its single cheapest listing. The cost may be too low.\nShort supply: fewer of a material are listed than one craft needs. The missing ones are priced at the highest listing.",
+            RowFormat.FlagTooltip(RowFlags.ShortSupply | RowFlags.UnitPriceFallback));
     }
 
     private static PlayerCrafting Owner(params uint[] books) => new(

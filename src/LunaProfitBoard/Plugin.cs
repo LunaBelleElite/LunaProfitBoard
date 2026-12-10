@@ -47,6 +47,7 @@ public sealed class Plugin : IDalamudPlugin
         refresh = new RefreshController(
             cancel => new LuminaGameData(DataManager, cancel),
             new AggregatedClient(httpGetter),
+            new ListingsClient(httpGetter, () => DateTimeOffset.UtcNow),
             new HistoryFileStore(PluginInterface.GetPluginConfigDirectory()),
             (ex, what) => Log.Error(ex, what),
             DisposeWait);

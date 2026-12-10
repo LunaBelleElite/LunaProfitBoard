@@ -42,7 +42,7 @@ public static class RowFormat
         BoardColumn.Sell => "The price you would list at: one gil under the cheapest listing of this quality on your home world. With no listing, the home world's average sale price is used instead.",
         BoardColumn.Tax => $"The {SaleMath.TaxPercent}% market tax taken from the sale, rounded up to a whole gil.",
         BoardColumn.Net => "What you keep from one sale: Sell minus Tax.",
-        BoardColumn.Cost => "What it costs to make one. Each material is bought at its cheapest NQ or HQ listing, in your data center or wherever Buy materials from allows, "
+        BoardColumn.Cost => "What it costs to make one. Each material is priced for the amount one craft needs, starting from its cheapest NQ or HQ listing and moving up to the next ones, in your data center or wherever Buy materials from allows, "
             + $"plus the {SaleMath.TaxPercent}% buyer's tax, or crafted instead when that is cheaper. A recipe that makes more than one is divided by the amount it makes.",
         BoardColumn.Profit => "Net minus Cost: what you earn on each one sold. Red when you would lose gil.",
         BoardColumn.Margin => "Profit as a percent of Net, the gil you keep after tax. Red when you would lose gil.",
@@ -221,6 +221,8 @@ public static class RowFormat
         (RowFlags.SellFromAverage, "Sell from average"),
         (RowFlags.CostUnknown, "Cost unknown"),
         (RowFlags.NoSellPrice, "No sell price"),
+        (RowFlags.UnitPriceFallback, "Unit price"),
+        (RowFlags.ShortSupply, "Short supply"),
     ];
 
     /// <summary>The flags as short comma separated words in flag order; blank when none.</summary>
@@ -243,6 +245,8 @@ public static class RowFormat
         RowFlags.SellFromAverage => "Sell from average: there is no home listing, so the sell price is the home average sale.",
         RowFlags.CostUnknown => "Cost unknown: a part can be neither bought nor crafted, so the cost is left blank.",
         RowFlags.NoSellPrice => "No sell price: there is no home listing and no average sale.",
+        RowFlags.UnitPriceFallback => "Unit price: a material's listings could not be fetched, so it was priced at its single cheapest listing. The cost may be too low.",
+        RowFlags.ShortSupply => "Short supply: fewer of a material are listed than one craft needs. The missing ones are priced at the highest listing.",
         _ => "",
     };
 }

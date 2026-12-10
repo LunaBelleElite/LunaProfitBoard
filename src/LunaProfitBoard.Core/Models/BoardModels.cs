@@ -24,6 +24,12 @@ public enum RowFlags
 
     /// <summary>There is no sell price at all.</summary>
     NoSellPrice = 32,
+
+    /// <summary>A material was priced at its single cheapest listing because its listings could not be fetched.</summary>
+    UnitPriceFallback = 64,
+
+    /// <summary>Fewer of a material are listed than one craft needs.</summary>
+    ShortSupply = 128,
 }
 
 /// <summary>The two prices compared when looking for a spike.</summary>

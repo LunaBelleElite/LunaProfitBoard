@@ -34,12 +34,13 @@ Luna Profit Board shows up in the installer, along with the others.
 - **Show top** is how many rows the table shows: 10, 30, 50 or 100. The top rows
   follow your sort.
 - **Buy materials from** picks where the ingredients are priced. **My region**
-  is the default and uses the cheapest unit price in your own data center.
+  is the default and prices materials from the listings in your own data center.
   **All data centers** also checks the data centers you can travel to (Aether
   adds Chaos and Materia, Chaos adds Aether and Materia, Elemental adds Materia,
-  Materia adds none) and uses the cheapest unit price across them. You need Data
-  Center Travel to buy there. It costs one more set of requests per extra data
-  center, for ingredients only, and the line under the controls counts them.
+  Materia adds none) and prices them from the listings across all of them. You need Data
+  Center Travel to buy there. It costs two more sets of requests per extra data
+  center (prices and listings), for ingredients only, and the line under the
+  controls counts them.
   Selling prices stay on your home world. The setting is remembered.
 - **+ Add filter** adds a recipe level range, an item name, hide switches for
   master-book recipes and expert recipes, or "Ignore recent prices". It also
@@ -66,8 +67,9 @@ Luna Profit Board shows up in the installer, along with the others.
 - Profit is the sale price after the 5% tax, minus what the materials cost,
   including the 5% tax you pay on buying them. For a part you can craft, it uses
   whichever is cheaper, buying it or crafting it.
-- A Flags column warns about thin sales, old data and price spikes. Hover it for
-  the reason.
+- A Flags column warns about thin sales, old data, price spikes, a material priced
+  at its single cheapest listing (**Unit price**) and a material with too few
+  listed (**Short supply**). Hover it for the reason.
 - Expert recipes carry a marker in the name, and so do master-book recipes
   whose book you don't own. Hover the name to see what's stopping you.
 - Parts are only crafted with recipes your character can make right now;
@@ -94,11 +96,15 @@ Prices come from Universalis, which is built from what other players upload. A
 listing can be gone by the time you get there, and the profit figures assume the
 item sells at the listed price minus 1 gil, after the 5% tax.
 
-Materials are priced at the cheapest unit price, NQ or HQ, in the places
-**Buy materials from** says (your data center, or every data center you can
-travel to), plus the 5% buying tax. The table shows the cost but not which world
-it came from. One cheap unit can make a material look cheaper than a full stack
-will be. Gathering isn't counted: every part is either bought from
+Materials are priced for the amount one craft needs. The board reads the
+listings, NQ or HQ, in the places **Buy materials from** says (your data center,
+or every data center you can travel to), takes the cheapest units and moves up
+to the next listing when one runs out, then adds the 5% buying tax. The table
+shows the cost but not which world it came from. If a material's listings can't
+be fetched it is priced at its single cheapest listing and the row says **Unit
+price**; if fewer are listed than a craft needs, it says **Short supply**. A
+material used in two branches of one recipe is priced for each branch on its
+own. Gathering isn't counted: every part is either bought from
 the market board or crafted. An HQ row costs the same materials as the NQ row.
 
 Teamcraft's link holds only the ticked crafts, not their sub-parts.

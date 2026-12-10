@@ -79,6 +79,18 @@ public static class BoardCalculator
         {
             flags |= RowFlags.CostUnknown;
         }
+        else
+        {
+            if (cost!.Notes.HasFlag(BuyNote.UnitPriceFallback))
+            {
+                flags |= RowFlags.UnitPriceFallback;
+            }
+
+            if (cost.Notes.HasFlag(BuyNote.ShortSupply))
+            {
+                flags |= RowFlags.ShortSupply;
+            }
+        }
 
         decimal? profit = net is null || unitCost is null ? null : net.Value - unitCost.Value;
         decimal? margin = profit is null ? null : SaleMath.MarginPercent(profit.Value, net!.Value);

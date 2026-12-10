@@ -54,6 +54,7 @@ internal sealed class RefreshController : IDisposable
 {
     private readonly Func<CancellationToken, IGameData> gameFactory;
     private readonly IAggregatedClient client;
+    private readonly IListingsClient listings;
     private readonly IHistoryStore store;
     private readonly Action<Exception, string> logError;
     private readonly TimeSpan disposeWait;
@@ -61,6 +62,7 @@ internal sealed class RefreshController : IDisposable
 
     // One cache for the plugin's lifetime, so a repeat search within 15 minutes reuses prices instead of fetching again.
     private readonly MarketCache marketCache = new();
+    private readonly ListingCache listingCache = new();
 
     // Guards every field below. Logging and publishing happen under it, and never once disposed is set.
     private readonly object gate = new();
@@ -76,12 +78,14 @@ internal sealed class RefreshController : IDisposable
     public RefreshController(
         Func<CancellationToken, IGameData> gameFactory,
         IAggregatedClient client,
+        IListingsClient listings,
         IHistoryStore store,
         Action<Exception, string> logError,
         TimeSpan disposeWait)
     {
         this.gameFactory = gameFactory;
         this.client = client;
+        this.listings = listings;
         this.store = store;
         this.logError = logError;
         this.disposeWait = disposeWait;
@@ -157,7 +161,7 @@ internal sealed class RefreshController : IDisposable
         try
         {
             var game = new RecipeCachingGameData(gameFactory(token));
-            var prep = new RefreshService(game, client, store, marketCache).Prepare(request);
+            var prep = new RefreshService(game, client, store, marketCache, listings, listingCache).Prepare(request);
             token.ThrowIfCancellationRequested();
             lock (gate)
             {
@@ -198,7 +202,7 @@ internal sealed class RefreshController : IDisposable
         try
         {
             var game = new RecipeCachingGameData(gameFactory(token));
-            var service = new RefreshService(game, client, store, marketCache);
+            var service = new RefreshService(game, client, store, marketCache, listings, listingCache);
             var prep = service.Prepare(request);
             token.ThrowIfCancellationRequested();
             lock (gate)

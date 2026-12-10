@@ -17,7 +17,9 @@ public class TooltipTextTests
     [InlineData(BoardColumn.Sell, "The price you would list at: one gil under the cheapest listing of this quality on your home world. With no listing, the home world's average sale price is used instead.")]
     [InlineData(BoardColumn.Tax, "The 5% market tax taken from the sale, rounded up to a whole gil.")]
     [InlineData(BoardColumn.Net, "What you keep from one sale: Sell minus Tax.")]
-    [InlineData(BoardColumn.Cost, "What it costs to make one. Each material is bought at its cheapest NQ or HQ listing, in your data center or wherever Buy materials from allows, plus the 5% buyer's tax, or crafted instead when that is cheaper. A recipe that makes more than one is divided by the amount it makes.")]
+    // Superseded 2026-12-10 (stack-aware material pricing T4, owner ruling Q1 = A: price the amount one craft needs). Before:
+    // "What it costs to make one. Each material is bought at its cheapest NQ or HQ listing, in your data center or wherever Buy materials from allows, plus the 5% buyer's tax, or crafted instead when that is cheaper. A recipe that makes more than one is divided by the amount it makes."
+    [InlineData(BoardColumn.Cost, "What it costs to make one. Each material is priced for the amount one craft needs, starting from its cheapest NQ or HQ listing and moving up to the next ones, in your data center or wherever Buy materials from allows, plus the 5% buyer's tax, or crafted instead when that is cheaper. A recipe that makes more than one is divided by the amount it makes.")]
     [InlineData(BoardColumn.Profit, "Net minus Cost: what you earn on each one sold. Red when you would lose gil.")]
     [InlineData(BoardColumn.Margin, "Profit as a percent of Net, the gil you keep after tax. Red when you would lose gil.")]
     [InlineData(BoardColumn.HomeSalesPerDay, "About how many of this quality sell per day on your home world.")]

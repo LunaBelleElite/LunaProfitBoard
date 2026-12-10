@@ -14,9 +14,9 @@ public class BoardCalculatorTests
     private static GameItem Item(uint id = 100, string name = "Widget", bool hq = false)
         => new(id, name, 1, "Cat", 1, "Ui", hq, false);
 
-    private static RecipeCost Cost(uint recipe = 10, uint result = 100, decimal? unit = 400m, uint[]? bought = null, uint[]? crafted = null)
+    private static RecipeCost Cost(uint recipe = 10, uint result = 100, decimal? unit = 400m, uint[]? bought = null, uint[]? crafted = null, BuyNote notes = BuyNote.None)
         => new(recipe, result, unit, new HashSet<uint>(bought ?? Array.Empty<uint>()),
-            new HashSet<uint>(crafted ?? new[] { recipe }), new HashSet<uint>());
+            new HashSet<uint>(crafted ?? new[] { recipe }), new HashSet<uint>(), notes);
 
     private static CostPlan Plan(params RecipeCost[] costs)
         => new(new Dictionary<uint, PartChoice>(), costs.ToDictionary(c => c.RecipeId));
@@ -181,6 +181,39 @@ public class BoardCalculatorTests
         Assert.Null(row.Profit);
         Assert.Null(row.MarginPercent);
         Assert.Equal(999, row.Sell);
+        Assert.Equal(RowFlags.CostUnknown, row.Flags);
+    }
+
+    [Fact]
+    public void A_unit_price_fallback_note_sets_that_flag_on_both_quality_rows()
+    {
+        var rows = Build(new[] { Recipe() }, Plan(Cost(notes: BuyNote.UnitPriceFallback)),
+            new[] { Market(100, Q(1000, 900, 950, 940, 5.0, 8.0), Q(2000, 1800, 1900, 1880, 5.0, 8.0)) }, new[] { Item(hq: true) });
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(RowFlags.UnitPriceFallback, r.Flags));
+    }
+
+    [Fact]
+    public void A_short_supply_note_sets_that_flag_on_both_quality_rows()
+    {
+        var rows = Build(new[] { Recipe() }, Plan(Cost(notes: BuyNote.ShortSupply)),
+            new[] { Market(100, Q(1000, 900, 950, 940, 5.0, 8.0), Q(2000, 1800, 1900, 1880, 5.0, 8.0)) }, new[] { Item(hq: true) });
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(RowFlags.ShortSupply, r.Flags));
+    }
+
+    [Fact]
+    public void Both_notes_set_both_flags_and_no_notes_set_neither()
+    {
+        Assert.Equal(RowFlags.UnitPriceFallback | RowFlags.ShortSupply,
+            One(rc: Cost(notes: BuyNote.UnitPriceFallback | BuyNote.ShortSupply)).Flags);
+        Assert.Equal(RowFlags.None, One(rc: Cost(notes: BuyNote.None)).Flags);
+    }
+
+    [Fact]
+    public void Notes_on_an_unknown_cost_set_only_cost_unknown()
+    {
+        var row = One(rc: Cost(unit: null, notes: BuyNote.UnitPriceFallback | BuyNote.ShortSupply));
         Assert.Equal(RowFlags.CostUnknown, row.Flags);
     }
 

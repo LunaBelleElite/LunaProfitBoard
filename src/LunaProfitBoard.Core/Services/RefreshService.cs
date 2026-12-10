@@ -8,12 +8,16 @@ namespace LunaProfitBoard.Core.Services;
 /// <param name="client">The market client.</param>
 /// <param name="store">Where the price history is kept.</param>
 /// <param name="cache">Recent prices to reuse; share one between services so a repeat search skips what is fresh. A private one is made when null.</param>
-public sealed class RefreshService(IGameData game, IAggregatedClient client, IHistoryStore store, MarketCache? cache = null)
+/// <param name="listings">The listings client; null keeps today's single-unit material pricing, exactly.</param>
+/// <param name="listingCache">Recent listings to reuse, shared the same way as <paramref name="cache"/>. A private one is made when null.</param>
+public sealed class RefreshService(IGameData game, IAggregatedClient client, IHistoryStore store, MarketCache? cache = null, IListingsClient? listings = null, ListingCache? listingCache = null)
 {
     /// <summary>The item UI category id of crystals, as seen in game by the Shopping List project.</summary>
     public const uint CrystalUiCategoryId = 59;
 
     private readonly MarketCache marketCache = cache ?? new MarketCache();
+    private readonly IListingsClient? listingsClient = listings;
+    private readonly ListingCache listingStore = listingCache ?? new ListingCache();
 
     /// <summary>
     /// Works out what a search will do, without fetching anything: the matches, the items under the fetch cap, and the request
@@ -28,7 +32,7 @@ public sealed class RefreshService(IGameData game, IAggregatedClient client, IHi
         var capped = cap == RefreshRequest.FetchAll ? all : CandidateSelector.Select(game, request.Filter, cap, id => IsFresh(request, id));
 
         var extras = MaterialScopes.Extras(request.MaterialScope, request.HomeDataCenter);
-        var subRecipes = extras.Count == 0 ? null : CandidateSelector.SubRecipeLookup(game, request.Filter);
+        var subRecipes = extras.Count == 0 && listingsClient is null ? null : CandidateSelector.SubRecipeLookup(game, request.Filter);
         var (toFetch, requests, reused) = Count(request, capped, extras, subRecipes);
         var (toFetchAll, requestsAll, reusedAll) = ReferenceEquals(capped, all) ? (toFetch, requests, reused) : Count(request, all, extras, subRecipes);
         var priced = capped.RootRecipes.Select(r => r.ResultItemId).Distinct().Count();
@@ -75,7 +79,7 @@ public sealed class RefreshService(IGameData game, IAggregatedClient client, IHi
         // The extra data centers of the material scope (none for "My region"): only the ingredient ids are asked of them.
         var extras = MaterialScopes.Extras(request.MaterialScope, request.HomeDataCenter);
         var subRecipes = CandidateSelector.SubRecipeLookup(game, request.Filter);
-        var ingredientIds = extras.Count == 0 ? [] : CandidateSelector.IngredientIds(subRecipes, prep.Candidates);
+        var ingredientIds = extras.Count == 0 && listingsClient is null ? [] : CandidateSelector.IngredientIds(subRecipes, prep.Candidates);
         var extraMarkets = new List<Dictionary<uint, ItemMarket>>();
         var extraToFetch = new List<List<uint>>();
         foreach (var dc in extras)
@@ -94,10 +98,66 @@ public sealed class RefreshService(IGameData game, IAggregatedClient client, IHi
             extraToFetch.Add(ingredientIds.Where(id => !have.ContainsKey(id)).ToList());
         }
 
+        // Listings (only with a listings client): the home scope, then each extra data center, each reusing what the cache holds fresh.
+        var homeListings = new Dictionary<uint, IReadOnlyList<MaterialListing>>();
+        var homeListingsFailed = new HashSet<uint>();
+        var homeListingsToFetch = new List<uint>();
+        var extraListings = new List<Dictionary<uint, IReadOnlyList<MaterialListing>>>();
+        var extraListingsToFetch = new List<List<uint>>();
+        string homeScopeName = "";
+        if (listingsClient is not null)
+        {
+            var homeKey = HomeListingKey(request);
+            foreach (var id in ingredientIds)
+            {
+                if (!request.ForceRefresh && listingStore.TryGetFresh(homeKey, id, request.Now, out var cached))
+                {
+                    homeListings[id] = cached.Listings;
+                    reused++;
+                }
+                else
+                {
+                    homeListingsToFetch.Add(id);
+                }
+            }
+
+            // The name is only needed to ask; resolving it is the one data-centers request, not counted (it is cached for hours by the client).
+            if (homeListingsToFetch.Count > 0)
+            {
+                homeScopeName = await HomeScopeNameAsync(listingsClient, request, ct);
+                ct.ThrowIfCancellationRequested();
+            }
+
+            foreach (var dc in extras)
+            {
+                var have = new Dictionary<uint, IReadOnlyList<MaterialListing>>();
+                var need = new List<uint>();
+                foreach (var id in ingredientIds)
+                {
+                    if (!request.ForceRefresh && listingStore.TryGetFresh(dc, id, request.Now, out var cached))
+                    {
+                        have[id] = cached.Listings;
+                        reused++;
+                    }
+                    else
+                    {
+                        need.Add(id);
+                    }
+                }
+
+                extraListings.Add(have);
+                extraListingsToFetch.Add(need);
+            }
+        }
+
         // One progress line across every request of the search, so the window's "request n of m" keeps counting.
-        var totalRequests = AggregatedClient.RequestCount(toFetch.Count) + extraToFetch.Sum(l => AggregatedClient.RequestCount(l.Count));
+        var homeListingRequests = homeScopeName.Length == 0 ? 0 : ListingsClient.RequestCount(homeListingsToFetch.Count);
+        var totalRequests = AggregatedClient.RequestCount(toFetch.Count)
+            + extraToFetch.Sum(l => AggregatedClient.RequestCount(l.Count))
+            + homeListingRequests
+            + extraListingsToFetch.Sum(l => ListingsClient.RequestCount(l.Count));
         var done = 0;
-        var scopedProgress = extras.Count == 0 || progress is null ? progress : new OffsetProgress(progress, () => done, totalRequests);
+        var scopedProgress = (extras.Count == 0 && listingsClient is null) || progress is null ? progress : new OffsetProgress(progress, () => done, totalRequests);
 
         var failed = new List<uint>();
         if (toFetch.Count > 0)
@@ -122,11 +182,46 @@ public sealed class RefreshService(IGameData game, IAggregatedClient client, IHi
             done += AggregatedClient.RequestCount(extraToFetch[i].Count);
         }
 
-        var plan = CraftCostPlanner.Plan(
-            prep.Candidates.RootRecipes,
-            subRecipes,
-            id => BuyCost(markets, extraMarkets, id),
-            id => game.GetItem(id)?.UiCategoryId == CrystalUiCategoryId);
+        if (listingsClient is not null)
+        {
+            if (homeListingsToFetch.Count > 0)
+            {
+                if (homeScopeName.Length == 0)
+                {
+                    // No data center name to ask: these ids are priced by the unit price instead, flagged.
+                    homeListingsFailed.UnionWith(homeListingsToFetch);
+                }
+                else
+                {
+                    var response = await listingsClient.GetAsync(homeListingsToFetch, homeScopeName, scopedProgress, ct);
+                    ct.ThrowIfCancellationRequested();
+                    foreach (var m in response.Items.GroupBy(m => m.ItemId).Select(g => g.Last())) homeListings[m.ItemId] = m.Listings;
+                    listingStore.Store(HomeListingKey(request), response.Items, request.Now);
+                    homeListingsFailed.UnionWith(response.FailedItemIds);
+                    done += ListingsClient.RequestCount(homeListingsToFetch.Count);
+                }
+            }
+
+            for (var i = 0; i < extras.Count; i++)
+            {
+                if (extraListingsToFetch[i].Count == 0) continue;
+                // An extra scope that fails only leaves its listings out; the home ladder still stands.
+                var response = await listingsClient.GetAsync(extraListingsToFetch[i], extras[i], scopedProgress, ct);
+                ct.ThrowIfCancellationRequested();
+                foreach (var m in response.Items.GroupBy(m => m.ItemId).Select(g => g.Last())) extraListings[i][m.ItemId] = m.Listings;
+                listingStore.Store(extras[i], response.Items, request.Now);
+                done += ListingsClient.RequestCount(extraListingsToFetch[i].Count);
+            }
+        }
+
+        Func<uint, bool> isCrystal = id => game.GetItem(id)?.UiCategoryId == CrystalUiCategoryId;
+        var plan = listingsClient is null
+            ? CraftCostPlanner.Plan(prep.Candidates.RootRecipes, subRecipes, id => BuyCost(markets, extraMarkets, id), isCrystal)
+            : CraftCostPlanner.Plan(
+                prep.Candidates.RootRecipes,
+                subRecipes,
+                (id, quantity) => ListingQuote(markets, extraMarkets, homeListings, homeListingsFailed, extraListings, id, quantity),
+                isCrystal);
 
         var history = PriceHistory.Load(store.Read());
         var today = DateOnly.FromDateTime(request.Now.DateTime);
@@ -157,7 +252,7 @@ public sealed class RefreshService(IGameData game, IAggregatedClient client, IHi
         var ids = ItemsToFetch(request, set).Count;
         var requests = AggregatedClient.RequestCount(ids);
         var reused = set.MarketItemIds.Count - ids;
-        if (extras.Count > 0)
+        if (extras.Count > 0 || listingsClient is not null)
         {
             var ingredients = CandidateSelector.IngredientIds(subRecipes!, set);
             foreach (var dc in extras)
@@ -167,9 +262,66 @@ public sealed class RefreshService(IGameData game, IAggregatedClient client, IHi
                 requests += AggregatedClient.RequestCount(n);
                 reused += ingredients.Count - n;
             }
+
+            if (listingsClient is not null)
+            {
+                // Listings: the home scope (keyed by world name, as the data center name is only resolved when running), then each extra.
+                foreach (var scope in new[] { HomeListingKey(request) }.Concat(extras))
+                {
+                    var n = ingredients.Count(id => request.ForceRefresh || !listingStore.TryGetFresh(scope, id, request.Now, out _));
+                    ids += n;
+                    requests += ListingsClient.RequestCount(n);
+                    reused += ingredients.Count - n;
+                }
+            }
         }
 
         return (ids, requests, reused);
+    }
+
+    // The home scope's key in the listing cache. The data center name is resolved only when running, so this is keyed by the world.
+    private static string HomeListingKey(RefreshRequest request) => "home:" + request.WorldName;
+
+    // The data center to ask for home listings: the one holding the home world, else the request's own name, else none (blank).
+    private static async Task<string> HomeScopeNameAsync(IListingsClient client, RefreshRequest request, CancellationToken ct)
+    {
+        try
+        {
+            var dcs = await client.GetDataCentersAsync(ct);
+            var found = dcs.FirstOrDefault(d => d.WorldIds.Contains(request.HomeWorldId));
+            if (found is not null && !string.IsNullOrWhiteSpace(found.Name)) return found.Name;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // Fall through to the request's own data center name.
+        }
+
+        return request.HomeDataCenter?.Trim() ?? "";
+    }
+
+    // The quote for a quantity: priced from the pooled ladder of every scope that answered, else the unit price, noted.
+    private static BuyQuote? ListingQuote(
+        Dictionary<uint, ItemMarket> markets,
+        List<Dictionary<uint, ItemMarket>> extraMarkets,
+        Dictionary<uint, IReadOnlyList<MaterialListing>> homeListings,
+        HashSet<uint> homeListingsFailed,
+        List<Dictionary<uint, IReadOnlyList<MaterialListing>>> extraListings,
+        uint itemId,
+        int quantity)
+    {
+        if (!homeListingsFailed.Contains(itemId))
+        {
+            var ladder = new List<MaterialListing>();
+            if (homeListings.TryGetValue(itemId, out var home)) ladder.AddRange(home);
+            foreach (var extra in extraListings)
+            {
+                if (extra.TryGetValue(itemId, out var l)) ladder.AddRange(l);
+            }
+
+            if (ListingPricer.Quote(ladder, quantity) is { } quote) return quote;
+        }
+
+        return BuyCost(markets, extraMarkets, itemId) is { } price ? new BuyQuote(price, BuyNote.UnitPriceFallback) : null;
     }
 
     // The items that need asking Universalis for: everything in the set, less what is fresh in the cache (unless forced).

@@ -1,0 +1,8 @@
+{
+  "itemID": 101,
+  "listings": [
+    { "pricePerUnit": 110, "quantity": 7 },
+    { "pricePerUnit": 0, "quantity": 7 },
+    { "pricePerUnit": 130, "quantity": 2 }
+  ]
+}
