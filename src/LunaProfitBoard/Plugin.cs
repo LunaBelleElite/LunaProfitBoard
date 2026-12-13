@@ -26,6 +26,7 @@ public sealed class Plugin : IDalamudPlugin
     private static readonly string[] ProbeItemNames = ["Fire Shard", "Bronze Ingot", "Iron Ingot", "Maple Lumber", "Boiled Egg"];
     private static readonly TimeSpan DisposeWait = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan LslCheckEvery = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan GilCheckEvery = TimeSpan.FromSeconds(5);
 
     private readonly SingleRun probe = new(
         line => Log.Information("[probe] {Line}", line),
@@ -53,16 +54,17 @@ public sealed class Plugin : IDalamudPlugin
             new HistoryFileStore(PluginInterface.GetPluginConfigDirectory()),
             (ex, what) => Log.Error(ex, what),
             DisposeWait);
-        var lsl = new LslSession(new DalamudLunaShoppingList(PluginInterface), LslCheckEvery,
-            (what, ex) =>
-            {
-                if (ex is null) Log.Warning("{What}", what);
-                else Log.Warning(ex, "{What}", what);
-            });
+        Action<string, Exception?> warn = (what, ex) =>
+        {
+            if (ex is null) Log.Warning("{What}", what);
+            else Log.Warning(ex, "{What}", what);
+        };
+        var lsl = new LslSession(new DalamudLunaShoppingList(PluginInterface), LslCheckEvery, warn);
+        var gil = new GilSession(new DalamudGilTracker(PluginInterface), GilCheckEvery, warn);
         playerCrafting = new DalamudPlayerCrafting(Framework, PlayerState, UnlockState, ClientState, DataManager, (ex, what) => Log.Error(ex, what));
         settingsWindow = new SettingsWindow(configuration);
         var itemDetails = new ItemDetailsCache(new LuminaItemDetails(DataManager, (ex, what) => Log.Error(ex, what)).Get);
-        boardWindow = new BoardWindow(configuration, refresh, worldData, lsl, playerCrafting, itemDetails, TextureProvider, OpenSettings);
+        boardWindow = new BoardWindow(configuration, refresh, worldData, lsl, gil, playerCrafting, itemDetails, TextureProvider, OpenSettings);
         windowSystem.AddWindow(boardWindow);
         windowSystem.AddWindow(settingsWindow);
 

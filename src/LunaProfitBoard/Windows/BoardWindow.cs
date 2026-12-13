@@ -58,6 +58,9 @@ internal sealed class BoardWindow : Window
     // Row menu: Luna Shopping List, checked through the session at most every few seconds while the menu is open.
     private readonly LslSession lsl;
 
+    // Row menu: Luna Gil Tracker's watch list, checked the same way.
+    private readonly GilSession gil;
+
     // The displayed rows, rebuilt only when one of the inputs below changes.
     private ResultView shown = new([], 0);
     private long cacheVersion = -1;
@@ -65,13 +68,14 @@ internal sealed class BoardWindow : Window
     private IReadOnlyList<SortKey>? cacheSortKeys;
     private long cachePlayerVersion = -2;
 
-    internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl, IPlayerCraftingSource crafting, ItemDetailsCache itemDetails, ITextureProvider textures, Action openSettings)
+    internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl, GilSession gil, IPlayerCraftingSource crafting, ItemDetailsCache itemDetails, ITextureProvider textures, Action openSettings)
         : base("Luna Profit Board###LunaProfitBoardMain")
     {
         this.config = config;
         this.controller = controller;
         this.worlds = worlds;
         this.lsl = lsl;
+        this.gil = gil;
         this.crafting = crafting;
         this.itemDetails = itemDetails;
         this.textures = textures;
@@ -933,6 +937,27 @@ internal sealed class BoardWindow : Window
 
     private void ShowLsl(LslOutcome outcome) => SetNote(outcome.Text, !outcome.Ok);
 
+    /// <summary>The two Gil Tracker watch-list entries. Every decision and every call's error handling is in <see cref="GilSession"/>.</summary>
+    private void DrawGilEntries(BoardRow row)
+    {
+        gil.Poll(DateTimeOffset.UtcNow);
+        var tooltip = GilBridge.Tooltip(gil.Availability);
+        if (ImGui.MenuItem(GilBridge.AddRowLabel, string.Empty, false, tooltip is null))
+            ShowGil(gil.Add([new GilItem(row.ItemId, row.Name)]));
+        if (tooltip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(tooltip);
+
+        // The same rows the Teamcraft export takes: ticked and shown.
+        var picked = GilBridge.TickedItems(shown.Rows, r => ticked.Contains((r.RecipeId, r.Quality)));
+        var tickedTooltip = GilBridge.TickedTooltip(gil.Availability, picked.Count);
+        if (ImGui.MenuItem(GilBridge.AddTickedLabel, string.Empty, false, tickedTooltip is null))
+            ShowGil(gil.Add(picked));
+        if (tickedTooltip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(tickedTooltip);
+    }
+
+    private void ShowGil(GilOutcome outcome) => SetNote(outcome.Text, !outcome.Ok);
+
     /// <summary>True when the right mouse button was released over the cell whose start is the cursor. Reads only the mouse and the cell box, so it never touches the tick or the sort.</summary>
     private static bool RightClickedCell()
     {
@@ -942,7 +967,7 @@ internal sealed class BoardWindow : Window
             && ImGui.IsMouseHoveringRect(start, start + size);
     }
 
-    /// <summary>The popup of one row: copy the name, open the item on Universalis, send it to Luna Shopping List.</summary>
+    /// <summary>The popup of one row: copy the name, open the item on Universalis, send it to Luna Shopping List or Luna Gil Tracker.</summary>
     private void DrawRowMenu(BoardRow row, RefreshSnapshot snap)
     {
         if (!ImGui.BeginPopup(RowMenuId))
@@ -956,6 +981,8 @@ internal sealed class BoardWindow : Window
 
         ImGui.Separator();
         DrawLslEntries(row, snap);
+        ImGui.Separator();
+        DrawGilEntries(row);
 
         ImGui.EndPopup();
     }

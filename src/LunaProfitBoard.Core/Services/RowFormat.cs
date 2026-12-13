@@ -61,7 +61,7 @@ public static class RowFormat
     };
 
     /// <summary>Hover text of the tick column header.</summary>
-    public const string ExportHeaderTooltip = "Tick a row to include it in Copy Teamcraft link and to set how many to craft.";
+    public const string ExportHeaderTooltip = "Tick a row to include it in Copy Teamcraft link or the Gil Tracker ticked add, and to set how many to craft.";
 
     /// <summary>Hover text of the Crafts column header.</summary>
     public const string CraftsHeaderTooltip = "How many times to craft a ticked row. Copy Teamcraft link and Luna Shopping List use this, times the amount the recipe makes.";

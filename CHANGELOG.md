@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0.0 - 2026-12-13
+
+- **Send items to Luna Gil Tracker's watch list.** Right-click a row and pick **Add to Gil Tracker watch list**, or **Add ticked items to Gil Tracker watch list** for every ticked row the table is showing. Items are watched in either quality on your home world with no target price, and you're told which ones you were already watching. This needs a newer Luna Gil Tracker.
+
 ## 1.0.0.0 - 2026-12-12
 
 The first full release.

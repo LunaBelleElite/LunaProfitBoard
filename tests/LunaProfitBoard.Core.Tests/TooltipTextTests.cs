@@ -49,7 +49,7 @@ public class TooltipTextTests
     [Fact]
     public void The_tick_and_crafts_headers_have_tooltips()
     {
-        Assert.Equal("Tick a row to include it in Copy Teamcraft link and to set how many to craft.", RowFormat.ExportHeaderTooltip);
+        Assert.Equal("Tick a row to include it in Copy Teamcraft link or the Gil Tracker ticked add, and to set how many to craft.", RowFormat.ExportHeaderTooltip);
         Assert.Equal("How many times to craft a ticked row. Copy Teamcraft link and Luna Shopping List use this, times the amount the recipe makes.", RowFormat.CraftsHeaderTooltip);
     }
 

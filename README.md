@@ -7,7 +7,8 @@ pick a category, a crafting job, or neither, then press Search prices. It asks
 Universalis what the crafted items cost on your home world and what their
 ingredients cost where you choose to buy them, works out the profit on each one, and shows a table you can sort by any
 column. Tick the crafts you like, set how many of each, and copy them as a
-Teamcraft link, or send a row to Luna Shopping List.
+Teamcraft link. You can also send a row to Luna Shopping List, or put items on
+Luna Gil Tracker's watch list.
 
 It never buys, sells or crafts anything for you.
 
@@ -112,6 +113,13 @@ Luna Profit Board shows up in the installer, along with the others.
   under the copy buttons says where it went, or what Luna Shopping List said
   back. Both entries are greyed out if Luna Shopping List isn't loaded or is
   too old, and the tooltip tells you which.
+- It can also put items on Luna Gil Tracker's watch list. **Add to Gil Tracker
+  watch list** takes the row you clicked, and **Add ticked items to Gil Tracker
+  watch list** takes every ticked row the table is showing, so a ticked row that
+  a filter has hidden stays out. Items are watched in either quality on your
+  home world, with no target price. Ones you already watch are left alone, and
+  the line under the copy buttons tells you. The entries are greyed out if Luna
+  Gil Tracker isn't loaded or is too old.
 
 ## What it won't do
 
@@ -140,6 +148,8 @@ Category list.
 - Final Fantasy XIV with Dalamud (API level 15).
 - Luna Shopping List 1.2.0.0 or newer, only for the two right-click entries
   that send a row to it.
+- A newer Luna Gil Tracker, only for the two right-click entries that add to its
+  watch list.
 
 ## Something not working right?
 
