@@ -160,6 +160,7 @@ public class MultiSortTests
             (BoardColumn.Profit, b with { Profit = 10.4m }, b with { Profit = 9.5m }, "10"),
             (BoardColumn.Profit, b with { Profit = -9.5m }, b with { Profit = -10.4m }, "-10"),
             (BoardColumn.Margin, b with { MarginPercent = 12.34m }, b with { MarginPercent = 12.25m }, "12.3"),
+            (BoardColumn.ProfitPerDay, b with { Profit = 10.4m, HomeSalesPerDay = 1.0 }, b with { Profit = 9.5m, HomeSalesPerDay = 1.0 }, "10"),
             (BoardColumn.HomeSalesPerDay, b with { HomeSalesPerDay = 1.04 }, b with { HomeSalesPerDay = 0.96 }, "1.0"),
             (BoardColumn.DcSalesPerDay, b with { DcSalesPerDay = 1.04 }, b with { DcSalesPerDay = 0.95 }, "1.0"),
             (BoardColumn.HomeAverageSale, b with { HomeAverageSale = 100.4 }, b with { HomeAverageSale = 99.5 }, "100"),
@@ -198,6 +199,7 @@ public class MultiSortTests
             (BoardColumn.Cost, b with { Cost = 10.5m }, b with { Cost = 10.49m }, "11", "10"),
             (BoardColumn.Profit, b with { Profit = -10.49m }, b with { Profit = -10.5m }, "-10", "-11"),
             (BoardColumn.Margin, b with { MarginPercent = 12.25m }, b with { MarginPercent = 12.24m }, "12.3", "12.2"),
+            (BoardColumn.ProfitPerDay, b with { Profit = 10.5m, HomeSalesPerDay = 1.0 }, b with { Profit = 10.49m, HomeSalesPerDay = 1.0 }, "11", "10"),
             (BoardColumn.HomeSalesPerDay, b with { HomeSalesPerDay = 1.06 }, b with { HomeSalesPerDay = 1.04 }, "1.1", "1.0"),
             (BoardColumn.HomeSalesPerDay, b with { HomeSalesPerDay = 0.25 }, b with { HomeSalesPerDay = 0.24 }, "0.3", "0.2"),
             (BoardColumn.DcSalesPerDay, b with { DcSalesPerDay = 0.25 }, b with { DcSalesPerDay = 0.24 }, "0.3", "0.2"),
@@ -231,6 +233,7 @@ public class MultiSortTests
         var b = TestRows.Full();
         foreach (var bad in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e30, -1e30 })
         {
+            yield return [BoardColumn.ProfitPerDay, b with { HomeSalesPerDay = bad }];
             yield return [BoardColumn.HomeSalesPerDay, b with { HomeSalesPerDay = bad }];
             yield return [BoardColumn.DcSalesPerDay, b with { DcSalesPerDay = bad }];
             yield return [BoardColumn.HomeAverageSale, b with { HomeAverageSale = bad }];

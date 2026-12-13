@@ -57,6 +57,7 @@ public class BoardSortTests
             (BoardColumn.Cost, b with { Cost = 10m }, b with { Cost = 20m }),
             (BoardColumn.Profit, b with { Profit = 10m }, b with { Profit = 20m }),
             (BoardColumn.Margin, b with { MarginPercent = 10m }, b with { MarginPercent = 20m }),
+            (BoardColumn.ProfitPerDay, b with { HomeSalesPerDay = 1.0 }, b with { HomeSalesPerDay = 2.0 }),
             (BoardColumn.HomeSalesPerDay, b with { HomeSalesPerDay = 1.0 }, b with { HomeSalesPerDay = 2.0 }),
             (BoardColumn.DcSalesPerDay, b with { DcSalesPerDay = 1.0 }, b with { DcSalesPerDay = 2.0 }),
             (BoardColumn.HomeAverageSale, b with { HomeAverageSale = 1.0 }, b with { HomeAverageSale = 2.0 }),
@@ -93,6 +94,8 @@ public class BoardSortTests
             (BoardColumn.Cost, b with { Cost = null }),
             (BoardColumn.Profit, b with { Profit = null }),
             (BoardColumn.Margin, b with { MarginPercent = null }),
+            (BoardColumn.ProfitPerDay, b with { Profit = null }),
+            (BoardColumn.ProfitPerDay, b with { HomeSalesPerDay = null }),
             (BoardColumn.HomeSalesPerDay, b with { HomeSalesPerDay = null }),
             (BoardColumn.DcSalesPerDay, b with { DcSalesPerDay = null }),
             (BoardColumn.HomeAverageSale, b with { HomeAverageSale = null }),
@@ -111,6 +114,20 @@ public class BoardSortTests
         var some = TestRows.Full(2);
         Assert.Equal([2u, 1u], Ids(BoardSort.Order([none, some], column, true)));
         Assert.Equal([2u, 1u], Ids(BoardSort.Order([none, some], column, false)));
+    }
+
+    [Fact]
+    public void Profit_per_day_sorts_on_the_product_of_both_figures()
+    {
+        // Products 1,000, 500 and 1,200. By profit alone the order would be 2, 3, 1; by sales alone 1, 3, 2.
+        BoardRow[] rows =
+        [
+            R(1, 100) with { HomeSalesPerDay = 10 },
+            R(2, 500) with { HomeSalesPerDay = 1 },
+            R(3, 400) with { HomeSalesPerDay = 3 },
+        ];
+        Assert.Equal([3u, 1u, 2u], Ids(BoardSort.Order(rows, BoardColumn.ProfitPerDay, false)));
+        Assert.Equal([2u, 1u, 3u], Ids(BoardSort.Order(rows, BoardColumn.ProfitPerDay, true)));
     }
 
     [Fact]

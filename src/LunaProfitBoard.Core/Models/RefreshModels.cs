@@ -9,6 +9,7 @@ namespace LunaProfitBoard.Core.Models;
 /// <param name="ForceRefresh">True to fetch everything again instead of reusing prices fetched within <see cref="Services.MarketCache.ReuseWindow"/>.</param>
 /// <param name="MaterialScope">Where materials may be bought. <see cref="MaterialScope.MyRegion"/> (default) prices them from the home data center only; <see cref="MaterialScope.AllDataCenters"/> also asks the data centers from <see cref="Services.MaterialScopes"/>. Selling prices always stay on the home world.</param>
 /// <param name="HomeDataCenter">The player's data center name (the Universalis data center name); picks the extra data centers for <see cref="MaterialScope.AllDataCenters"/>. Blank counts as unknown.</param>
+/// <param name="MinSalesPerDay">The fewest home world sales a day an item needs, compared as the cell shows it (one decimal), or null for off. When set, the search fetches the selling prices of the root items first, drops the items whose NQ figure (or HQ figure, when the item can be HQ) is below it or blank, and only then fetches materials for the items left. The fetch cap is unchanged by it.</param>
 public sealed record RefreshRequest(
     CandidateFilter Filter,
     string WorldName,
@@ -17,7 +18,8 @@ public sealed record RefreshRequest(
     int FetchCap = RefreshRequest.DefaultFetchCap,
     bool ForceRefresh = false,
     MaterialScope MaterialScope = MaterialScope.MyRegion,
-    string HomeDataCenter = "")
+    string HomeDataCenter = "",
+    double? MinSalesPerDay = null)
 {
     /// <summary>The default fetch cap: 100 ids, which is one request.</summary>
     public const int DefaultFetchCap = 100;
@@ -35,6 +37,12 @@ public sealed record RefreshRequest(
 /// <param name="ItemsToFetchAll">Items fetching every match asks for, less reused prices.</param>
 /// <param name="RequestCountAll">Requests fetching every match takes.</param>
 /// <param name="ReusedItemsAll">Items of the fetch-everything case served from recent prices.</param>
+/// <param name="SalesFirst">True when the request has a sales minimum, so selling prices are fetched first and materials only for the items that pass. Then <paramref name="ItemsToFetch"/>, <paramref name="RequestCount"/>, <paramref name="ReusedItems"/>, <paramref name="ItemsToFetchAll"/>, <paramref name="RequestCountAll"/> and <paramref name="ReusedItemsAll"/> are upper bounds: they count the materials of every kept item, as if every one passed.</param>
+/// <param name="MinSalesPerDay">The request's sales minimum; 0 when <paramref name="SalesFirst"/> is false.</param>
+/// <param name="SellItemsToFetch">Root item ids the capped fetch asks for first (selling prices), less reused prices. Exact. Included in <paramref name="ItemsToFetch"/>.</param>
+/// <param name="SellRequestCount">Requests those selling prices take, chunked on their own. Exact. Included in <paramref name="RequestCount"/>.</param>
+/// <param name="SellItemsToFetchAll">As <paramref name="SellItemsToFetch"/>, for fetching every match.</param>
+/// <param name="SellRequestCountAll">As <paramref name="SellRequestCount"/>, for fetching every match.</param>
 public sealed record SearchSummary(
     int MatchingItems,
     int PricedItems,
@@ -43,7 +51,13 @@ public sealed record SearchSummary(
     int ReusedItems,
     int ItemsToFetchAll,
     int RequestCountAll,
-    int ReusedItemsAll)
+    int ReusedItemsAll,
+    bool SalesFirst = false,
+    double MinSalesPerDay = 0,
+    int SellItemsToFetch = 0,
+    int SellRequestCount = 0,
+    int SellItemsToFetchAll = 0,
+    int SellRequestCountAll = 0)
 {
     /// <summary>True when nothing matches the filters, so no fetch is worth offering.</summary>
     public bool NothingMatches => MatchingItems == 0;
@@ -66,10 +80,14 @@ public sealed record RefreshPreparation(CandidateSet Candidates, int ItemCount, 
 /// <param name="RequestCount">How many market requests that took.</param>
 /// <param name="HistoryWarning">A problem reading the stored price history, or null.</param>
 /// <param name="ReusedItemCount">Items priced from recent prices instead of being fetched.</param>
+/// <param name="SalesDroppedItems">With a sales minimum: root items that had selling prices but sold under the minimum, so their materials were not fetched. 0 without one.</param>
+/// <param name="MinSalesPerDay">The request's sales minimum, or null when it had none. With one, <paramref name="ItemCount"/>, <paramref name="RequestCount"/> and <paramref name="ReusedItemCount"/> are what really happened, not the preparation's figures.</param>
 public sealed record RefreshResult(
     IReadOnlyList<BoardRow> Rows,
     IReadOnlyList<uint> FailedItemIds,
     int ItemCount,
     int RequestCount,
     string? HistoryWarning,
-    int ReusedItemCount = 0);
+    int ReusedItemCount = 0,
+    int SalesDroppedItems = 0,
+    double? MinSalesPerDay = null);

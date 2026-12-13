@@ -19,6 +19,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IUnlockState UnlockState { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
 
     private const string CommandName = "/lpb";
     private const int ProbeExamplesPerCase = 2;
@@ -36,6 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly HttpClientGetter httpGetter;
     private readonly RefreshController refresh;
     private readonly BoardWindow boardWindow;
+    private readonly SettingsWindow settingsWindow;
     private readonly DalamudPlayerCrafting playerCrafting;
 
     public Plugin()
@@ -58,8 +60,11 @@ public sealed class Plugin : IDalamudPlugin
                 else Log.Warning(ex, "{What}", what);
             });
         playerCrafting = new DalamudPlayerCrafting(Framework, PlayerState, UnlockState, ClientState, DataManager, (ex, what) => Log.Error(ex, what));
-        boardWindow = new BoardWindow(configuration, refresh, worldData, lsl, playerCrafting);
+        settingsWindow = new SettingsWindow(configuration);
+        var itemDetails = new ItemDetailsCache(new LuminaItemDetails(DataManager, (ex, what) => Log.Error(ex, what)).Get);
+        boardWindow = new BoardWindow(configuration, refresh, worldData, lsl, playerCrafting, itemDetails, TextureProvider, OpenSettings);
         windowSystem.AddWindow(boardWindow);
+        windowSystem.AddWindow(settingsWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
@@ -68,7 +73,7 @@ public sealed class Plugin : IDalamudPlugin
 
         PluginInterface.UiBuilder.Draw += DrawUi;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
-        PluginInterface.UiBuilder.OpenConfigUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += OpenSettings;
     }
 
     public void Dispose()
@@ -78,7 +83,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             PluginInterface.UiBuilder.Draw -= DrawUi;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
-            PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainUi;
+            PluginInterface.UiBuilder.OpenConfigUi -= OpenSettings;
         });
         Step("remove command", () => CommandManager.RemoveHandler(CommandName));
         Step("dispose player crafting", playerCrafting.Dispose);
@@ -86,6 +91,7 @@ public sealed class Plugin : IDalamudPlugin
         Step("dispose refresh", refresh.Dispose);
         Step("dispose probe", probe.Dispose);
         Step("save settings", boardWindow.FlushUnsaved);
+        Step("save theme", settingsWindow.FlushUnsaved);
         Step("remove windows", windowSystem.RemoveAllWindows);
         Step("dispose HTTP getter", httpGetter.Dispose);
     }
@@ -128,4 +134,6 @@ public sealed class Plugin : IDalamudPlugin
     private void DrawUi() => windowSystem.Draw();
 
     private void ToggleMainUi() => boardWindow.Toggle();
+
+    private void OpenSettings() => settingsWindow.IsOpen = true;
 }

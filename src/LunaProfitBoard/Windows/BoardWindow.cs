@@ -1,11 +1,14 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Utility;
 using Dalamud.Interface.Windowing;
+using Dalamud.Plugin.Services;
 using LunaProfitBoard.Core.Contracts;
 using LunaProfitBoard.Core.Models;
 using LunaProfitBoard.Core.Services;
+using LunaProfitBoard.Core.Theme;
 
 namespace LunaProfitBoard.Windows;
 
@@ -20,8 +23,6 @@ internal sealed class BoardWindow : Window
     private const int FirstDataColumn = 1;
     private static readonly TimeSpan SummaryDelay = TimeSpan.FromMilliseconds(350);
 
-    private static readonly Vector4 Red = new(1f, 0.35f, 0.35f, 1f);
-    private static readonly Vector4 Amber = new(1f, 0.75f, 0.2f, 1f);
     private static readonly BoardColumn[] Columns = Enum.GetValues<BoardColumn>();
 
     /// <summary>Everything the summary line depends on. Equal keys give the same summary.</summary>
@@ -31,8 +32,13 @@ internal sealed class BoardWindow : Window
     private readonly RefreshController controller;
     private readonly IWorldData worlds;
     private readonly IPlayerCraftingSource crafting;
+    private readonly ItemDetailsCache itemDetails;
+    private readonly ITextureProvider textures;
+    private readonly Action openSettings;
 
     // Draw-thread state only.
+    // Pushed in PreDraw and popped in PostDraw; its palette is the one the whole frame is drawn with.
+    private ThemeStyle.WindowScope? style;
     private SearchControls controls;
     // The character's crafting reading, taken once at the top of each Draw so every helper sees the same value all frame.
     private PlayerCrafting? player;
@@ -59,7 +65,7 @@ internal sealed class BoardWindow : Window
     private IReadOnlyList<SortKey>? cacheSortKeys;
     private long cachePlayerVersion = -2;
 
-    internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl, IPlayerCraftingSource crafting)
+    internal BoardWindow(Configuration config, RefreshController controller, IWorldData worlds, LslSession lsl, IPlayerCraftingSource crafting, ItemDetailsCache itemDetails, ITextureProvider textures, Action openSettings)
         : base("Luna Profit Board###LunaProfitBoardMain")
     {
         this.config = config;
@@ -67,6 +73,9 @@ internal sealed class BoardWindow : Window
         this.worlds = worlds;
         this.lsl = lsl;
         this.crafting = crafting;
+        this.itemDetails = itemDetails;
+        this.textures = textures;
+        this.openSettings = openSettings;
         // Resizable, like every window of this plugin: no resize-blocking flag, a first-use size, a minimum and a large maximum.
         Size = new Vector2(1150, 700);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -81,7 +90,8 @@ internal sealed class BoardWindow : Window
             config.LevelRangeOn, config.MinLevel, config.MaxLevel,
             config.HideMasterBook, config.HideExpert,
             config.NameFilterOn, config.NameContains, config.ForceRefresh, config.MaterialScope,
-            config.HideBookNotOwned, config.OnlyCanCraft));
+            config.HideBookNotOwned, config.OnlyCanCraft,
+            config.MinSalesOn, config.MinSalesPerDay, config.MinProfitOn, config.MinProfit, config.MinMarginOn, config.MinMarginPercent));
     }
 
     public override void OnOpen()
@@ -91,6 +101,18 @@ internal sealed class BoardWindow : Window
     }
 
     public override void OnClose() => FlushUnsaved();
+
+    public override void PreDraw() => style = ThemeStyle.PushWindow(ThemeStyle.PaletteFor(config.Theme));
+
+    public override void PostDraw()
+    {
+        style?.Dispose();
+        style = null;
+    }
+
+    private ThemePalette Palette => style!.Palette;
+
+    private static void TextIn(uint colour, string text) => ImGui.TextColored(ThemeStyle.ToVector(colour), text);
 
     /// <summary>Writes the settings if a change is still waiting.</summary>
     public void FlushUnsaved()
@@ -119,6 +141,12 @@ internal sealed class BoardWindow : Window
         config.MaterialScope = next.MaterialScope;
         config.HideBookNotOwned = next.HideBookNotOwned;
         config.OnlyCanCraft = next.OnlyCanCraft;
+        config.MinSalesOn = next.MinSalesOn;
+        config.MinSalesPerDay = next.MinSalesPerDay;
+        config.MinProfitOn = next.MinProfitOn;
+        config.MinProfit = next.MinProfit;
+        config.MinMarginOn = next.MinMarginOn;
+        config.MinMarginPercent = next.MinMarginPercent;
         dirty = true;
     }
 
@@ -137,25 +165,40 @@ internal sealed class BoardWindow : Window
 
     public override void Draw()
     {
+        using var body = style!.PushBody();
         var snap = controller.Snapshot;
         player = crafting.Current;
         // The home world is read here, on the game thread, and handed to the background tasks inside each request.
         var home = worlds.HomeWorld;
 
+        ImGui.AlignTextToFramePadding();
         if (home is null)
-            ImGui.TextColored(Amber, SearchText.WorldLine(home));
+            TextIn(Palette.Warning, SearchText.WorldLine(home));
         else
             ImGui.TextUnformatted(SearchText.WorldLine(home));
+        DrawSettingsButton();
         ImGui.Spacing();
 
         DrawControls(snap, home);
-        ImGui.Separator();
+        ThemeStyle.DoubleRule(Palette);
         DrawExport(snap);
         DrawTable(snap);
 
         // Settings are written once the mouse is released, not on every step of a slider drag.
         if (dirty && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
             FlushUnsaved();
+    }
+
+    /// <summary>At the right end of the world line. With too little room it follows the text rather than covering it.</summary>
+    private void DrawSettingsButton()
+    {
+        ImGui.SameLine();
+        var width = ImGui.CalcTextSize(SettingsText.Button).X + (ImGui.GetStyle().FramePadding.X * 2f);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0f, ImGui.GetContentRegionAvail().X - width));
+        if (ImGui.Button(SettingsText.Button + "###openSettings"))
+            openSettings();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(SettingsText.ButtonTooltip);
     }
 
     private void DrawControls(RefreshSnapshot snap, WorldInfo? home)
@@ -168,7 +211,7 @@ internal sealed class BoardWindow : Window
                 ImGui.TextDisabled("Reading jobs and categories from the game data...");
             else
             {
-                ImGui.TextColored(Red, snap.OptionsError.Length > 0 ? snap.OptionsError : "The job and category lists are not loaded.");
+                TextIn(Palette.Loss, snap.OptionsError.Length > 0 ? snap.OptionsError : "The job and category lists are not loaded.");
                 if (ImGui.Button("Try again###optionsRetry"))
                     controller.LoadOptions();
             }
@@ -176,8 +219,16 @@ internal sealed class BoardWindow : Window
         }
 
         // The summary is recounted in the background shortly after the controls stop changing, never per frame on this thread.
-        // How many rows are shown does not change what a search will do, so it is left out of the key.
-        var key = home is null ? null : new SummaryKey(controls with { ShowTop = SearchBuilder.DefaultShowTop }, home.Id, snap.ResultVersion, player?.Version ?? -1);
+        // How many rows are shown, and the profit and margin minimums, do not change what a search will do, so they are left out
+        // of the key. The sales minimum does change it, so it stays.
+        var key = home is null ? null : new SummaryKey(controls with
+        {
+            ShowTop = SearchBuilder.DefaultShowTop,
+            MinProfitOn = false,
+            MinProfit = SearchBuilder.DefaultMinProfit,
+            MinMarginOn = false,
+            MinMarginPercent = SearchBuilder.DefaultMinMarginPercent,
+        }, home.Id, snap.ResultVersion, player?.Version ?? -1);
         if (key is not null && !running && debounce.Poll(key, DateTimeOffset.UtcNow))
             controller.RequestSummary(SearchBuilder.ToRequest(controls, options, home!, DateTimeOffset.Now, config.FetchCap, player: player), debounce.Stamp);
         var summaryCurrent = key is not null && debounce.IsCurrent(key, snap.SummaryStamp);
@@ -306,7 +357,7 @@ internal sealed class BoardWindow : Window
         }
 
         if (problem is not null)
-            ImGui.TextColored(Amber, problem);
+            TextIn(Palette.Warning, problem);
 
         Apply(next);
     }
@@ -319,6 +370,9 @@ internal sealed class BoardWindow : Window
         OptionalFilter.HideBookNotOwned => "Hide recipes whose book I don't own",
         OptionalFilter.OnlyCanCraft => "Only what I can craft now",
         OptionalFilter.NameContains => "Item name contains",
+        OptionalFilter.MinSalesPerDay => "Minimum sales/day",
+        OptionalFilter.MinProfit => "Minimum profit",
+        OptionalFilter.MinMargin => "Minimum margin %",
         _ => "Ignore recent prices (force refresh)",
     };
 
@@ -373,6 +427,42 @@ internal sealed class BoardWindow : Window
                         next = next with { NameContains = name };
                     break;
 
+                case OptionalFilter.MinSalesPerDay:
+                    ImGui.TextUnformatted("At least");
+                    FilterRowTooltip(kind);
+                    ImGui.SameLine();
+                    var sales = controls.MinSalesPerDay;
+                    ImGui.SetNextItemWidth(80f * scale);
+                    if (ImGui.InputDouble("##minSales", ref sales, 0, 0, "%.1f"))
+                        next = next with { MinSalesPerDay = sales };
+                    ImGui.SameLine();
+                    ImGui.TextUnformatted("sales a day");
+                    break;
+
+                case OptionalFilter.MinProfit:
+                    ImGui.TextUnformatted("Profit at least");
+                    FilterRowTooltip(kind);
+                    ImGui.SameLine();
+                    var profit = controls.MinProfit;
+                    ImGui.SetNextItemWidth(100f * scale);
+                    if (ImGui.InputInt("##minProfit", ref profit, 0, 0))
+                        next = next with { MinProfit = profit };
+                    ImGui.SameLine();
+                    ImGui.TextUnformatted("gil");
+                    break;
+
+                case OptionalFilter.MinMargin:
+                    ImGui.TextUnformatted("Margin at least");
+                    FilterRowTooltip(kind);
+                    ImGui.SameLine();
+                    var margin = controls.MinMarginPercent;
+                    ImGui.SetNextItemWidth(80f * scale);
+                    if (ImGui.InputDouble("##minMargin", ref margin, 0, 0, "%.1f"))
+                        next = next with { MinMarginPercent = margin };
+                    ImGui.SameLine();
+                    ImGui.TextUnformatted("%");
+                    break;
+
                 default:
                     ImGui.TextUnformatted(FilterMenuLabel(kind));
                     FilterRowTooltip(kind);
@@ -380,7 +470,8 @@ internal sealed class BoardWindow : Window
             }
             ImGui.PopID();
         }
-        Apply(next);
+        // A typed minimum out of range is pulled back before it is saved.
+        Apply(SearchBuilder.Normalize(next));
     }
 
     private void DrawSummary(RefreshSnapshot snap, WorldInfo? home, FilterOptions options, bool running, bool summaryCurrent, SearchSummary? summary)
@@ -406,13 +497,13 @@ internal sealed class BoardWindow : Window
         else if (home is not null)
         {
             if (summaryCurrent && snap.SummaryError.Length > 0)
-                ImGui.TextColored(Red, snap.SummaryError);
+                TextIn(Palette.Loss, snap.SummaryError);
             else if (summary is null)
                 ImGui.TextDisabled(SearchText.Counting);
             else
             {
                 if (summary.NothingMatches)
-                    ImGui.TextColored(Amber, SearchText.SummaryLine(summary));
+                    TextIn(Palette.Warning, SearchText.SummaryLine(summary));
                 else
                     ImGui.TextUnformatted(SearchText.SummaryLine(summary));
 
@@ -430,7 +521,7 @@ internal sealed class BoardWindow : Window
             if (confirmFetchAll && summary is { IsCapped: true, NothingMatches: false })
             {
                 ImGui.PushTextWrapPos(0f);
-                ImGui.TextColored(Amber, SearchText.FetchAllConfirm(summary));
+                TextIn(Palette.Warning, SearchText.FetchAllConfirm(summary));
                 ImGui.PopTextWrapPos();
                 if (ImGui.Button("Yes, fetch all###fetchAllYes"))
                 {
@@ -449,20 +540,20 @@ internal sealed class BoardWindow : Window
         {
             ImGui.PushTextWrapPos(0f);
             if (snap.Phase == RefreshPhase.Failed)
-                ImGui.TextColored(Red, snap.Message);
+                TextIn(Palette.Loss, snap.Message);
             else
                 ImGui.TextDisabled(snap.Message);
             ImGui.PopTextWrapPos();
         }
     }
 
-    private static void DrawResultLine(RefreshSnapshot snap)
+    private void DrawResultLine(RefreshSnapshot snap)
     {
         if (snap.Result is not { } result)
             return;
-        ImGui.TextDisabled($"Last search: {result.Rows.Count:N0} priced rows from {result.ItemCount:N0} fetched items in {result.RequestCount:N0} requests; {result.ReusedItemCount:N0} items reused; {result.FailedItemIds.Count:N0} items came back without data.");
+        ImGui.TextDisabled(SearchText.ResultLine(result));
         if (result.HistoryWarning is { Length: > 0 } warning)
-            ImGui.TextColored(Amber, "Price history: " + warning);
+            TextIn(Palette.Warning, "Price history: " + warning);
     }
 
     private void DrawExport(RefreshSnapshot snap)
@@ -489,7 +580,7 @@ internal sealed class BoardWindow : Window
         ImGui.SameLine();
         ImGui.TextDisabled($"{picks.Count:N0} ticked.");
         if (exportNote.Length > 0)
-            ImGui.TextColored(exportNoteIsError ? Red : Amber, exportNote);
+            TextIn(exportNoteIsError ? Palette.Loss : Palette.Warning, exportNote);
     }
 
     private int QuantityOf(BoardRow row) => quantities.GetValueOrDefault((row.RecipeId, row.Quality), 1);
@@ -605,7 +696,7 @@ internal sealed class BoardWindow : Window
     /// The header row, drawn the way ImGui's own header row draws it (a headers row, then each column's header under its index as
     /// the ID), so clicking a header still sorts; drawing it here is what lets each header show hover text.
     /// </summary>
-    private static void DrawHeaderRow()
+    private void DrawHeaderRow()
     {
         var count = Columns.Length + 2;
         ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
@@ -614,7 +705,9 @@ internal sealed class BoardWindow : Window
             if (!ImGui.TableSetColumnIndex(i))
                 continue;
             ImGui.PushID(i);
-            ImGui.TableHeader(ImGui.TableGetColumnName(i));
+            // Popped before the tooltip below, which is drawn on the popup background.
+            using (ThemeStyle.PushHeaderRow(Palette))
+                ImGui.TableHeader(ImGui.TableGetColumnName(i));
             ImGui.PopID();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(i < FirstDataColumn ? RowFormat.ExportHeaderTooltip
@@ -710,15 +803,16 @@ internal sealed class BoardWindow : Window
             ImGui.TableNextColumn();
             rightClicked |= RightClickedCell();
             var text = RowFormat.Cell(row, column, player);
-            if (column is BoardColumn.Profit or BoardColumn.Margin && (row.Profit ?? 0m) < 0m)
-                ImGui.TextColored(Red, text);
+            var sign = RowFormat.MoneySign(row, column);
+            if (sign != 0)
+                TextIn(sign > 0 ? Palette.Gain : Palette.Loss, text);
             else
                 ImGui.TextUnformatted(text);
 
             if (column == BoardColumn.Flags && row.Flags != RowFlags.None && ImGui.IsItemHovered())
                 ImGui.SetTooltip(RowFormat.FlagTooltip(row.Flags));
-            else if (column == BoardColumn.Name && ImGui.IsItemHovered() && RowFormat.NameTooltip(row, player) is { } why)
-                ImGui.SetTooltip(why);
+            else if (column == BoardColumn.Name && ImGui.IsItemHovered())
+                DrawItemTooltip(row);
         }
 
         ImGui.TableNextColumn();
@@ -735,6 +829,72 @@ internal sealed class BoardWindow : Window
             ImGui.OpenPopup(RowMenuId);
         DrawRowMenu(row, snap);
         ImGui.PopID();
+    }
+
+    /// <summary>
+    /// The hover on a name: a card for the item, worded by <see cref="ItemTooltipText"/>, with the recipe notes under it.
+    /// Without item details, only the notes.
+    /// </summary>
+    private void DrawItemTooltip(BoardRow row)
+    {
+        var note = RowFormat.NameTooltip(row, player);
+        if (itemDetails.Get(row.ItemId) is not { } details)
+        {
+            if (note is not null)
+                ImGui.SetTooltip(note);
+            return;
+        }
+
+        var card = ItemTooltipText.Build(details, row.Quality);
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(360f * scale);
+        try
+        {
+            // Asked for every frame, as Dalamud wants: the texture loads in the background and is not ours to keep or dispose.
+            if (card.IconId != 0 && textures.TryGetFromGameIcon(new GameIconLookup(card.IconId, card.HqIcon, false), out var icon))
+            {
+                ImGui.Image(icon.GetWrapOrEmpty().Handle, new Vector2(40f * scale));
+                ImGui.SameLine();
+            }
+
+            ImGui.BeginGroup();
+            TextIn(ItemNameColours.For(Palette, card.Color), card.Title);
+            foreach (var line in card.Subtitle)
+                ImGui.TextDisabled(line);
+            ImGui.EndGroup();
+
+            foreach (var section in card.Sections)
+                DrawCardSection(section, 160f * scale);
+
+            if (note is not null)
+            {
+                ImGui.Separator();
+                TextIn(Palette.Warning, note);
+            }
+        }
+        finally
+        {
+            ImGui.PopTextWrapPos();
+            ImGui.EndTooltip();
+        }
+    }
+
+    private static void DrawCardSection(TooltipSection section, float valueColumn)
+    {
+        ImGui.Separator();
+        if (section.Heading.Length > 0)
+            ImGui.TextDisabled(section.Heading);
+        foreach (var line in section.Lines)
+        {
+            // Unformatted text, so a percent sign in game text is only a percent sign; it follows the wrap width.
+            ImGui.TextUnformatted(line.Label);
+            if (line.Value.Length > 0)
+            {
+                ImGui.SameLine(valueColumn);
+                ImGui.TextUnformatted(line.Value);
+            }
+        }
     }
 
     private const string RowMenuId = "rowMenu";

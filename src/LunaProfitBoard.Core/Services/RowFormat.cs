@@ -20,6 +20,7 @@ public static class RowFormat
         BoardColumn.Cost => "Cost",
         BoardColumn.Profit => "Profit",
         BoardColumn.Margin => "Margin %",
+        BoardColumn.ProfitPerDay => "Profit/day",
         BoardColumn.HomeSalesPerDay => "Home sales/day",
         BoardColumn.DcSalesPerDay => "DC sales/day",
         BoardColumn.HomeAverageSale => "Home average sale",
@@ -46,6 +47,7 @@ public static class RowFormat
             + $"plus the {SaleMath.TaxPercent}% buyer's tax, or crafted instead when that is cheaper. A recipe that makes more than one is divided by the amount it makes.",
         BoardColumn.Profit => "Net minus Cost: what you earn on each one sold. Red when you would lose gil.",
         BoardColumn.Margin => "Profit as a percent of Net, the gil you keep after tax. Red when you would lose gil.",
+        BoardColumn.ProfitPerDay => "Profit times Home sales/day, which counts units: about what this row would earn in a day if you made every one of your home world's sales. Blank when either is unknown. Red when you would lose gil.",
         BoardColumn.HomeSalesPerDay => "About how many of this quality sell per day on your home world.",
         BoardColumn.DcSalesPerDay => "About how many of this quality sell per day across your whole data center.",
         BoardColumn.HomeAverageSale => "The average price this quality has sold for on your home world.",
@@ -93,6 +95,20 @@ public static class RowFormat
     // Not a number, infinite or beyond what a decimal holds reads as unknown rather than throwing inside the draw.
     private static decimal? ToDecimal(double? value)
         => value is { } v && double.IsFinite(v) && Math.Abs(v) < 1e27 ? (decimal)v : null;
+
+    /// <summary>
+    /// Whether a Profit, Margin or Profit/day cell reads as a gain (1), a loss (-1) or neither (0: zero, blank or any other column).
+    /// It goes by the figure the cell shows, so a cell reading 0 is neither.
+    /// </summary>
+    /// <param name="row">The row.</param>
+    /// <param name="column">The column.</param>
+    public static int MoneySign(BoardRow row, BoardColumn column) => column switch
+    {
+        BoardColumn.Profit => Math.Sign(ShownWhole(row.Profit) ?? 0m),
+        BoardColumn.Margin => Math.Sign(ShownTenths(row.MarginPercent) ?? 0m),
+        BoardColumn.ProfitPerDay => Math.Sign(ShownWhole(SaleMath.ProfitPerDay(row.Profit, row.HomeSalesPerDay)) ?? 0m),
+        _ => 0,
+    };
 
     /// <summary>A whole-number count, or blank when unknown.</summary>
     /// <param name="value">The count.</param>
@@ -194,6 +210,7 @@ public static class RowFormat
         BoardColumn.Cost => Gil(row.Cost),
         BoardColumn.Profit => Gil(row.Profit),
         BoardColumn.Margin => Percent(row.MarginPercent),
+        BoardColumn.ProfitPerDay => Gil(SaleMath.ProfitPerDay(row.Profit, row.HomeSalesPerDay)),
         BoardColumn.HomeSalesPerDay => PerDay(row.HomeSalesPerDay),
         BoardColumn.DcSalesPerDay => PerDay(row.DcSalesPerDay),
         BoardColumn.HomeAverageSale => Gil(ToDecimal(row.HomeAverageSale)),

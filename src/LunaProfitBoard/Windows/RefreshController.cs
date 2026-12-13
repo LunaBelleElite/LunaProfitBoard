@@ -216,7 +216,14 @@ internal sealed class RefreshController : IDisposable
                 lock (gate)
                 {
                     if (!disposed && id == generation)
-                        state = state with { RequestsDone = p.RequestsDone };
+                    {
+                        // With a sales minimum the total shrinks once the items under it are dropped.
+                        state = state with
+                        {
+                            RequestsDone = p.RequestsDone,
+                            RequestCount = request.MinSalesPerDay is not null ? p.RequestsTotal : state.RequestCount,
+                        };
+                    }
                 }
             });
             var result = await service.RunAsync(request, prep, progress, token).ConfigureAwait(false);

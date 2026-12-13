@@ -47,6 +47,10 @@ Luna Profit Board shows up in the installer, along with the others.
   reads your character: **Hide recipes whose book I don't own** and **Only
   what I can craft now** (your level, your master books and your recipe list).
   The Job dropdown shows your level in each job.
+- **+ Add filter** can also set a minimum for sales a day, profit or margin %.
+  Rows under it disappear. A sales minimum also makes the search smaller:
+  selling prices are fetched first, and materials only for items that sell
+  enough. Lowering it later needs a new search.
 - A line under the controls says how many items and requests the search will
   take before you press anything.
 - A search prices at most 100 ids, ingredients included, starting with the
@@ -64,6 +68,13 @@ Luna Profit Board shows up in the installer, along with the others.
 - Hover a column header to see what that figure means. The dropdowns, filters
   and buttons explain themselves on hover too.
 - Items that can be high quality get a row for NQ and one for HQ.
+- **Profit/day** is profit times how many sell a day on your home world. That
+  figure counts items, not separate sales, so it's the most you could make if
+  every one sold were yours.
+- Hover an item name for a card like the game's item tooltip: icon, name in its
+  rarity colour, category, then stats, jobs and materia slots for gear, effects
+  for food and medicine, and the description. HQ rows show HQ figures. It's
+  drawn by this plugin, so it isn't the game's own tooltip.
 - Profit is the sale price after the 5% tax, minus what the materials cost,
   including the 5% tax you pay on buying them. For a part you can craft, it uses
   whichever is cheaper, buying it or crafting it.
@@ -71,9 +82,21 @@ Luna Profit Board shows up in the installer, along with the others.
   at its single cheapest listing (**Unit price**) and a material with too few
   listed (**Short supply**). Hover it for the reason.
 - Expert recipes carry a marker in the name, and so do master-book recipes
-  whose book you don't own. Hover the name to see what's stopping you.
+  whose book you don't own. The name's hover card says what's stopping you.
 - Parts are only crafted with recipes your character can make right now;
   everything else is priced as bought.
+
+**Make it look the way you like.**
+
+- Press **Settings** at the top of the board, or the settings button in the
+  plugin installer. There are six looks: Dark ledger (the one you start with),
+  Parchment, Ink blue, Forest banker, Burgundy leather and Moonlit plum.
+- Change any colour you don't like. **Reset** beside it, or **Reset to preset**,
+  puts it back.
+- **Copy theme as text** and **Paste theme** let you keep a theme or hand it to a
+  friend.
+- Profit and margin show green when you'd gain and red when you'd lose, in all
+  six looks. Your colours are remembered.
 
 **Take it with you.**
 
@@ -136,6 +159,9 @@ things that are actually broken.
 Luna Profit Board is free software under the GNU Affero General Public License
 version 3, which you'll find in the `LICENSE` file. Copyright 2026
 LunaBelleElite.
+
+The themes and settings window come from Luna Gil Tracker, another of my
+plugins, under the same licence.
 
 Prices come from [Universalis](https://universalis.app), a community-run market
 board service. Thanks to the people who keep it running.

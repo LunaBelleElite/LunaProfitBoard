@@ -53,7 +53,7 @@ public static class SearchText
     public const string ShowTopTooltip = "How many rows the table shows, from the top of the current sort. It does not change what is searched.";
 
     /// <summary>Hover text of the "+ Add filter" button.</summary>
-    public const string AddFilterTooltip = "Add another filter: a recipe level range, part of the item name, hiding master-book or expert recipes, hiding books you do not own, only what you can craft now, or ignoring recent prices.";
+    public const string AddFilterTooltip = "Add another filter: a recipe level range, part of the item name, a minimum for sales a day, profit or margin, hiding master-book or expert recipes, hiding books you do not own, only what you can craft now, or ignoring recent prices.";
 
     /// <summary>Hover text of the x that removes an added filter.</summary>
     public const string RemoveFilterTooltip = "Remove this filter and clear what you typed.";
@@ -119,6 +119,9 @@ public static class SearchText
         OptionalFilter.HideExpert => "Leaves out expert recipes. " + BeforeTheLimit,
         OptionalFilter.HideBookNotOwned => "Leaves out recipes that need a master recipe book this character does not have. " + BeforeTheLimit,
         OptionalFilter.OnlyCanCraft => "Only recipes this character can craft now: the job level is high enough, any master recipe book is owned, and the recipe is in the recipe list. " + BeforeTheLimit,
+        OptionalFilter.MinSalesPerDay => "Only rows that sell at least this many a day on your home world, for their quality. Items below it are dropped as soon as their selling prices arrive, so their materials are never fetched. A row with no sales figure is left out.",
+        OptionalFilter.MinProfit => "Only rows whose Profit is at least this many gil. A row whose cost is unknown is left out. Profit is only known after the materials are priced, so this does not make the search smaller.",
+        OptionalFilter.MinMargin => "Only rows whose Margin % is at least this. A row whose cost is unknown is left out. Margin is only known after the materials are priced, so this does not make the search smaller.",
         OptionalFilter.ForceRefresh => $"Fetches every price fresh instead of reusing prices from the last {ReuseMinutes} minutes. This can mean more requests to Universalis.",
         _ => "",
     };
@@ -147,7 +150,7 @@ public static class SearchText
     public static string WorldLine(WorldInfo? home)
         => home is null ? "World: not detected, log in to a character" : "World: " + home.Name;
 
-    /// <summary>What a normal search will do, from the offline summary.</summary>
+    /// <summary>What a normal search will do, from the offline summary. With a sales minimum it gives the selling prices exactly and the materials as "at most".</summary>
     /// <param name="summary">The summary for the current controls.</param>
     public static string SummaryLine(SearchSummary summary)
     {
@@ -157,6 +160,9 @@ public static class SearchText
         var what = summary.IsCapped
             ? $"the top {N(summary.PricedItems)} of {N(summary.MatchingItems)} matching {Items(summary.MatchingItems)}"
             : summary.MatchingItems == 1 ? "the 1 matching item" : $"all {N(summary.MatchingItems)} matching items";
+        if (summary.SalesFirst)
+            return SalesFirstLine(summary, what);
+
         var fetch = summary.ItemsToFetch == 0
             ? "nothing new to fetch"
             : $"{N(summary.ItemsToFetch)} ids, {N(summary.RequestCount)} {Requests(summary.RequestCount)}";
@@ -166,21 +172,59 @@ public static class SearchText
         return text;
     }
 
+    private static string SalesFirstLine(SearchSummary summary, string what)
+    {
+        var sell = summary.SellItemsToFetch == 0
+            ? "nothing new to fetch"
+            : $"{N(summary.SellItemsToFetch)} ids, {N(summary.SellRequestCount)} {Requests(summary.SellRequestCount)}";
+        var materials = summary.ItemsToFetch - summary.SellItemsToFetch;
+        var materialRequests = summary.RequestCount - summary.SellRequestCount;
+        var mat = materials == 0
+            ? "nothing new to fetch"
+            : $"at most {N(materials)} more ids, {N(materialRequests)} {Requests(materialRequests)}";
+        var text = $"Will price {what}: selling prices first ({sell}), then materials only for items selling at least {RowFormat.PerDay(summary.MinSalesPerDay)} a day ({mat}).";
+        if (summary.ReusedItems > 0)
+            text += $" Up to {N(summary.ReusedItems)} {Items(summary.ReusedItems)} reused from the last 15 minutes.";
+        return text;
+    }
+
     /// <summary>The label of the button that fetches every match.</summary>
     /// <param name="summary">The summary for the current controls.</param>
     public static string FetchAllLabel(SearchSummary summary)
-        => $"Fetch all {N(summary.MatchingItems)} ({N(summary.RequestCountAll)} {Requests(summary.RequestCountAll)})...";
+        => $"Fetch all {N(summary.MatchingItems)} ({(summary.SalesFirst ? "at most " : "")}{N(summary.RequestCountAll)} {Requests(summary.RequestCountAll)})...";
 
     /// <summary>The question asked before fetching every match.</summary>
     /// <param name="summary">The summary for the current controls.</param>
     public static string FetchAllConfirm(SearchSummary summary)
-        => $"Fetch all {N(summary.MatchingItems)} matching items? This asks Universalis for {N(summary.ItemsToFetchAll)} ids in {N(summary.RequestCountAll)} {Requests(summary.RequestCountAll)}, and takes longer the more there are.";
+    {
+        if (!summary.SalesFirst)
+            return $"Fetch all {N(summary.MatchingItems)} matching items? This asks Universalis for {N(summary.ItemsToFetchAll)} ids in {N(summary.RequestCountAll)} {Requests(summary.RequestCountAll)}, and takes longer the more there are.";
+
+        var materials = summary.ItemsToFetchAll - summary.SellItemsToFetchAll;
+        var materialRequests = summary.RequestCountAll - summary.SellRequestCountAll;
+        return $"Fetch all {N(summary.MatchingItems)} matching items? This asks Universalis for {N(summary.SellItemsToFetchAll)} selling prices in {N(summary.SellRequestCountAll)} {Requests(summary.SellRequestCountAll)}, then for the materials of items selling at least {RowFormat.PerDay(summary.MinSalesPerDay)} a day: at most {N(materials)} more ids in {N(materialRequests)} {Requests(materialRequests)}. It takes longer the more there are.";
+    }
 
     /// <summary>What the progress line says while prices are being fetched.</summary>
     /// <param name="requestsDone">Requests finished.</param>
     /// <param name="requestCount">Requests in all.</param>
     public static string ProgressText(int requestsDone, int requestCount)
         => requestCount <= 0 ? "Fetching prices..." : $"Fetching prices... request {Math.Min(requestsDone + 1, requestCount)} of {requestCount}";
+
+    /// <summary>
+    /// What the last search did, with the items left out by a sales minimum when it had one. The first sentence's numbers use the
+    /// machine's culture, as the window's own line did; the added sentence is invariant like the rest of this wording.
+    /// </summary>
+    /// <param name="result">The finished search.</param>
+    public static string ResultLine(RefreshResult result)
+    {
+        var text = $"Last search: {result.Rows.Count:N0} priced rows from {result.ItemCount:N0} fetched items in {result.RequestCount:N0} requests; {result.ReusedItemCount:N0} items reused; {result.FailedItemIds.Count:N0} items came back without data.";
+        if (result.MinSalesPerDay is not { } minimum)
+            return text;
+
+        var dropped = result.SalesDroppedItems;
+        return text + $" {N(dropped)} {Items(dropped)} sold under {RowFormat.PerDay(minimum)} a day, so {(dropped == 1 ? "its" : "their")} materials were not fetched.";
+    }
 
     /// <summary>The line above the table.</summary>
     /// <param name="shown">Rows in the table.</param>

@@ -473,4 +473,95 @@ public class SearchBuilderTests
         Assert.Equal([7u], view.Rows.Select(r => r.ItemId).ToArray());
         Assert.Equal(1, view.Total);
     }
+
+    // ---- the minimum filters ----
+
+    [Theory]
+    [InlineData(double.NaN, 1.0)]
+    [InlineData(double.PositiveInfinity, 1.0)]
+    [InlineData(double.NegativeInfinity, 1.0)]
+    [InlineData(-5.0, 0.0)]
+    [InlineData(5000.0, 1000.0)]
+    [InlineData(2.25, 2.3)]
+    [InlineData(2.15, 2.2)]
+    [InlineData(0.0, 0.0)]
+    public void Normalizing_repairs_the_sales_minimum(double saved, double expected)
+        => Assert.Equal(expected, SearchBuilder.Normalize(new SearchControls(MinSalesPerDay: saved)).MinSalesPerDay);
+
+    [Theory]
+    [InlineData(double.NaN, 10.0)]
+    [InlineData(double.PositiveInfinity, 10.0)]
+    [InlineData(-5.0, 0.0)]
+    [InlineData(5000.0, 100.0)]
+    [InlineData(2.25, 2.3)]
+    public void Normalizing_repairs_the_margin_minimum(double saved, double expected)
+        => Assert.Equal(expected, SearchBuilder.Normalize(new SearchControls(MinMarginPercent: saved)).MinMarginPercent);
+
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(0, 0)]
+    [InlineData(2500, 2500)]
+    [InlineData(int.MaxValue, 999_999_999)]
+    public void Normalizing_keeps_the_profit_minimum_in_range(int saved, int expected)
+        => Assert.Equal(expected, SearchBuilder.Normalize(new SearchControls(MinProfit: saved)).MinProfit);
+
+    [Fact]
+    public void Removing_a_minimum_filter_puts_its_default_back()
+    {
+        var c = new SearchControls(MinSalesOn: true, MinSalesPerDay: 4, MinProfitOn: true, MinProfit: 50, MinMarginOn: true, MinMarginPercent: 33);
+
+        var noSales = SearchBuilder.Remove(c, OptionalFilter.MinSalesPerDay);
+        var noProfit = SearchBuilder.Remove(c, OptionalFilter.MinProfit);
+        var noMargin = SearchBuilder.Remove(c, OptionalFilter.MinMargin);
+
+        Assert.Equal(c with { MinSalesOn = false, MinSalesPerDay = 1.0 }, noSales);
+        Assert.Equal(c with { MinProfitOn = false, MinProfit = 1000 }, noProfit);
+        Assert.Equal(c with { MinMarginOn = false, MinMarginPercent = 10.0 }, noMargin);
+    }
+
+    [Fact]
+    public void Adding_a_minimum_filter_keeps_a_value_already_set()
+    {
+        var c = new SearchControls(MinSalesPerDay: 4, MinProfit: 50, MinMarginPercent: 33);
+
+        foreach (var kind in new[] { OptionalFilter.MinSalesPerDay, OptionalFilter.MinProfit, OptionalFilter.MinMargin })
+            c = SearchBuilder.Add(c, kind);
+
+        Assert.Equal(new SearchControls(MinSalesOn: true, MinSalesPerDay: 4, MinProfitOn: true, MinProfit: 50, MinMarginOn: true, MinMarginPercent: 33), c);
+    }
+
+    [Fact]
+    public void The_request_carries_the_sales_minimum_only_while_the_filter_is_added()
+    {
+        Assert.Null(SearchBuilder.ToRequest(new SearchControls(MinSalesPerDay: 4), Options, Home, Now, 100).MinSalesPerDay);
+        Assert.Equal(4.0, SearchBuilder.ToRequest(new SearchControls(MinSalesOn: true, MinSalesPerDay: 4), Options, Home, Now, 100).MinSalesPerDay);
+        Assert.Equal(1000.0, SearchBuilder.ToRequest(new SearchControls(MinSalesOn: true, MinSalesPerDay: 5000), Options, Home, Now, 100).MinSalesPerDay);
+    }
+
+    // Unfiltered, the two best rows are 1 and 2; row 1 sells too little, so the cut must take 2 and 3.
+    private static readonly BoardRow[] CutRows =
+    [
+        Row(1, 900m) with { HomeSalesPerDay = 0.2 },
+        Row(2, 800m) with { HomeSalesPerDay = 3 },
+        Row(3, 700m) with { HomeSalesPerDay = 3 },
+        Row(4, 600m) with { HomeSalesPerDay = 3 },
+    ];
+
+    [Fact]
+    public void The_view_applies_the_minimums_before_the_cut()
+    {
+        var view = SearchBuilder.View(CutRows, new SearchControls(ShowTop: 2, MinSalesOn: true, MinSalesPerDay: 1), BoardColumn.Profit, false);
+
+        Assert.Equal(new uint[] { 2, 3 }, view.Rows.Select(r => r.ItemId).ToArray());
+        Assert.Equal(3, view.Total);
+    }
+
+    [Fact]
+    public void The_multi_key_view_applies_the_minimums_before_the_cut()
+    {
+        var view = SearchBuilder.View(CutRows, new SearchControls(ShowTop: 2, MinSalesOn: true, MinSalesPerDay: 1), [new SortKey(BoardColumn.Profit, Descending: true)]);
+
+        Assert.Equal(new uint[] { 2, 3 }, view.Rows.Select(r => r.ItemId).ToArray());
+        Assert.Equal(3, view.Total);
+    }
 }

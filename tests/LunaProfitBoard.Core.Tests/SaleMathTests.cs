@@ -59,4 +59,33 @@ public class SaleMathTests
     [InlineData(0L)]
     [InlineData(-10L)]
     public void MarginPercent_IsNull_WhenNetIsNotPositive(long net) => Assert.Null(SaleMath.MarginPercent(50m, net));
+
+    [Theory]
+    [InlineData(550, 2.5, 1375)]
+    [InlineData(-550, 2.5, -1375)]
+    [InlineData(550, 0.0, 0)]
+    public void ProfitPerDay_is_profit_times_sales_per_day(int profit, double sales, int expected)
+        => Assert.Equal((decimal)expected, SaleMath.ProfitPerDay(profit, sales));
+
+    [Fact]
+    public void ProfitPerDay_is_null_when_either_figure_is_unknown()
+    {
+        Assert.Null(SaleMath.ProfitPerDay(null, 2.5));
+        Assert.Null(SaleMath.ProfitPerDay(550m, null));
+        Assert.Null(SaleMath.ProfitPerDay(null, null));
+    }
+
+    // A profit of 1 so the product of the two 1e27 rows would still fit in a decimal: only the guard can refuse them.
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(1e27)]
+    [InlineData(-1e27)]
+    public void ProfitPerDay_is_null_for_a_sales_figure_that_is_not_usable(double sales)
+        => Assert.Null(SaleMath.ProfitPerDay(1m, sales));
+
+    [Fact]
+    public void ProfitPerDay_is_null_when_the_product_does_not_fit()
+        => Assert.Null(SaleMath.ProfitPerDay(decimal.MaxValue, 2.0));
 }

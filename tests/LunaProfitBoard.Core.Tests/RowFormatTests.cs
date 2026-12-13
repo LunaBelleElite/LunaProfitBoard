@@ -25,6 +25,56 @@ public class RowFormatTests
         Assert.Equal("", RowFormat.Gil((decimal?)null));
     }
 
+    // The colour of a money cell follows the figure the cell shows: a cell reading 0 is zero.
+    [Theory]
+    [InlineData(549.5, 57.84, 1, 1)]
+    [InlineData(-12.0, -3.2, -1, -1)]
+    [InlineData(0.0, 0.0, 0, 0)]
+    [InlineData(0.4, 0.04, 0, 0)]
+    [InlineData(-0.4, -0.04, 0, 0)]
+    [InlineData(0.5, 0.05, 1, 1)]
+    [InlineData(-0.5, -0.05, -1, -1)]
+    [InlineData(null, null, 0, 0)]
+    [InlineData(100.0, null, 1, 0)]
+    public void Money_sign_follows_what_the_profit_and_margin_cells_show(double? profit, double? margin, int profitSign, int marginSign)
+    {
+        var row = TestRows.Full() with { Profit = (decimal?)profit, MarginPercent = (decimal?)margin };
+
+        Assert.Equal(profitSign, RowFormat.MoneySign(row, BoardColumn.Profit));
+        Assert.Equal(marginSign, RowFormat.MoneySign(row, BoardColumn.Margin));
+    }
+
+    // Profit 0.4 reads 0 in its own cell but 1 in Profit/day at 2.5 sales a day; the colour goes by each cell's own figure.
+    [Theory]
+    [InlineData(549.5, 2.5, 1)]
+    [InlineData(-12.0, 2.5, -1)]
+    [InlineData(0.0, 2.5, 0)]
+    [InlineData(0.4, 1.0, 0)]
+    [InlineData(-0.4, 1.0, 0)]
+    [InlineData(0.4, 2.5, 1)]
+    [InlineData(-0.4, 2.5, -1)]
+    [InlineData(100.0, 0.0, 0)]
+    [InlineData(null, 2.5, 0)]
+    [InlineData(100.0, null, 0)]
+    [InlineData(100.0, double.NaN, 0)]
+    public void Money_sign_follows_what_the_profit_per_day_cell_shows(double? profit, double? salesPerDay, int sign)
+    {
+        var row = TestRows.Full() with { Profit = (decimal?)profit, HomeSalesPerDay = salesPerDay };
+
+        Assert.Equal(sign, RowFormat.MoneySign(row, BoardColumn.ProfitPerDay));
+    }
+
+    [Theory]
+    [InlineData(BoardColumn.Name)]
+    [InlineData(BoardColumn.Sell)]
+    [InlineData(BoardColumn.Net)]
+    [InlineData(BoardColumn.Cost)]
+    [InlineData(BoardColumn.HomeSalesPerDay)]
+    // Superseded 2026-12-12 (Profit/day takes a money colour too). Before, the name was
+    // Only_profit_and_margin_carry_a_money_colour.
+    public void Only_profit_margin_and_profit_per_day_carry_a_money_colour(BoardColumn column)
+        => Assert.Equal(0, RowFormat.MoneySign(TestRows.Full(), column));
+
     [Fact]
     public void Percent_has_one_decimal()
     {
@@ -99,7 +149,7 @@ public class RowFormatTests
     {
         string[] expected =
         [
-            "Item", "Quality", "Sell", "Tax", "Net", "Cost", "Profit", "Margin %", "Home sales/day", "DC sales/day",
+            "Item", "Quality", "Sell", "Tax", "Net", "Cost", "Profit", "Margin %", "Profit/day", "Home sales/day", "DC sales/day",
             "Home average sale", "Ingredients", "Steps", "Job", "Level", "Data age", "Flags",
         ];
         var columns = Enum.GetValues<BoardColumn>();
@@ -113,7 +163,7 @@ public class RowFormatTests
         var r = TestRows.Full() with { Quality = Quality.Hq, Flags = RowFlags.Stale };
         string[] expected =
         [
-            "Iron Ingot", "HQ", "1,000", "50", "950", "401", "550", "57.8", "2.5", "12.3", "1,100", "4", "3", "Blacksmith", "70", "5h", "Stale",
+            "Iron Ingot", "HQ", "1,000", "50", "950", "401", "550", "57.8", "1,374", "2.5", "12.3", "1,100", "4", "3", "Blacksmith", "70", "5h", "Stale",
         ];
         Assert.Equal(expected, Enum.GetValues<BoardColumn>().Select(c => RowFormat.Cell(r, c)).ToArray());
     }
@@ -127,6 +177,16 @@ public class RowFormatTests
         Assert.Equal("", RowFormat.Cell(r, BoardColumn.Margin));
         Assert.Equal("", RowFormat.Cell(r, BoardColumn.Ingredients));
         Assert.Equal("1,000", RowFormat.Cell(r, BoardColumn.Sell));
+    }
+
+    [Fact]
+    public void Profit_per_day_cell_is_blank_when_either_figure_is_unknown_and_keeps_a_loss()
+    {
+        var r = TestRows.Full();
+        Assert.Equal("", RowFormat.Cell(r with { Profit = null }, BoardColumn.ProfitPerDay));
+        Assert.Equal("", RowFormat.Cell(r with { HomeSalesPerDay = null }, BoardColumn.ProfitPerDay));
+        Assert.Equal("", RowFormat.Cell(r with { HomeSalesPerDay = double.NaN }, BoardColumn.ProfitPerDay));
+        Assert.Equal("-1,374", RowFormat.Cell(r with { Profit = -549.5m }, BoardColumn.ProfitPerDay));
     }
 
     [Fact]

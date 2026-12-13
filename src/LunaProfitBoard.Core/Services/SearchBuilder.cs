@@ -17,6 +17,24 @@ public static class SearchBuilder
     /// <summary>The counts the "Show top" dropdown offers.</summary>
     public static readonly IReadOnlyList<int> ShowTopChoices = [10, 30, 50, 100];
 
+    /// <summary>The sales a day minimum a newly added filter starts with.</summary>
+    public const double DefaultMinSalesPerDay = 1.0;
+
+    /// <summary>The highest sales a day minimum.</summary>
+    public const double MaxMinSalesPerDay = 1000.0;
+
+    /// <summary>The profit minimum a newly added filter starts with.</summary>
+    public const int DefaultMinProfit = 1000;
+
+    /// <summary>The highest profit minimum.</summary>
+    public const int MaxMinProfit = 999_999_999;
+
+    /// <summary>The margin minimum, in percent, a newly added filter starts with.</summary>
+    public const double DefaultMinMarginPercent = 10.0;
+
+    /// <summary>The highest margin minimum, in percent.</summary>
+    public const double MaxMinMarginPercent = 100.0;
+
     internal const string PresetPrefix = "preset:";
     private const string CategoryPrefix = "cat:";
     private const int LowestLevel = 1;
@@ -26,7 +44,7 @@ public static class SearchBuilder
     private const string OptionsProblem = "Waiting for the job and category lists.";
     private const string RecipeListProblem = "Reading this character's recipe list. Try again in a moment.";
 
-    /// <summary>Repairs saved values: missing text becomes empty text, a show-top count the dropdown does not offer becomes the default, and an unknown material scope becomes "My region".</summary>
+    /// <summary>Repairs saved values: missing text becomes empty text, a show-top count the dropdown does not offer becomes the default, and an unknown material scope becomes "My region". The minimums are kept in range (sales and margin at one decimal; a figure that is not a number becomes its default).</summary>
     /// <param name="controls">The loaded controls.</param>
     public static SearchControls Normalize(SearchControls controls) => controls with
     {
@@ -35,7 +53,14 @@ public static class SearchBuilder
         NameContains = controls.NameContains ?? "",
         ShowTop = ShowTopChoices.Contains(controls.ShowTop) ? controls.ShowTop : DefaultShowTop,
         MaterialScope = Enum.IsDefined(controls.MaterialScope) ? controls.MaterialScope : MaterialScope.MyRegion,
+        MinSalesPerDay = Tenths(controls.MinSalesPerDay, DefaultMinSalesPerDay, MaxMinSalesPerDay),
+        MinProfit = Math.Clamp(controls.MinProfit, 0, MaxMinProfit),
+        MinMarginPercent = Tenths(controls.MinMarginPercent, DefaultMinMarginPercent, MaxMinMarginPercent),
     };
+
+    // Rounded as a decimal, as the cells round, so 2.15 goes up to 2.2.
+    private static double Tenths(double value, double fallback, double max)
+        => double.IsFinite(value) ? (double)Math.Round((decimal)Math.Clamp(value, 0, max), 1, MidpointRounding.AwayFromZero) : fallback;
 
     /// <summary>The category dropdown: "Any category", the four presets, then every market category by name. A preset that matches no category says so.</summary>
     /// <param name="available">The categories the game data offers, in the order to show them.</param>
@@ -95,7 +120,8 @@ public static class SearchBuilder
     /// <param name="fetchAll">True to fetch every match.</param>
     /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
     public static RefreshRequest ToRequest(SearchControls controls, FilterOptions options, WorldInfo home, DateTimeOffset now, int fetchCap, bool fetchAll = false, PlayerCrafting? player = null)
-        => new(ToFilter(controls, options, player), home.Name, home.Id, now, fetchAll ? RefreshRequest.FetchAll : fetchCap, controls.ForceRefresh, controls.MaterialScope, home.DataCenter);
+        => new(ToFilter(controls, options, player), home.Name, home.Id, now, fetchAll ? RefreshRequest.FetchAll : fetchCap, controls.ForceRefresh, controls.MaterialScope, home.DataCenter,
+            MinSalesPerDay: controls.MinSalesOn ? Normalize(controls).MinSalesPerDay : null);
 
     /// <summary>True when the optional filter has been added.</summary>
     /// <param name="controls">The controls.</param>
@@ -108,11 +134,14 @@ public static class SearchBuilder
         OptionalFilter.HideBookNotOwned => controls.HideBookNotOwned,
         OptionalFilter.OnlyCanCraft => controls.OnlyCanCraft,
         OptionalFilter.NameContains => controls.NameOn,
+        OptionalFilter.MinSalesPerDay => controls.MinSalesOn,
+        OptionalFilter.MinProfit => controls.MinProfitOn,
+        OptionalFilter.MinMargin => controls.MinMarginOn,
         OptionalFilter.ForceRefresh => controls.ForceRefresh,
         _ => false,
     };
 
-    /// <summary>Adds the filter. A level range or text already set is kept.</summary>
+    /// <summary>Adds the filter. A level range, text or minimum already set is kept.</summary>
     /// <param name="controls">The controls.</param>
     /// <param name="filter">The filter to add.</param>
     public static SearchControls Add(SearchControls controls, OptionalFilter filter) => filter switch
@@ -123,6 +152,9 @@ public static class SearchBuilder
         OptionalFilter.HideBookNotOwned => controls with { HideBookNotOwned = true },
         OptionalFilter.OnlyCanCraft => controls with { OnlyCanCraft = true },
         OptionalFilter.NameContains => controls with { NameOn = true },
+        OptionalFilter.MinSalesPerDay => controls with { MinSalesOn = true },
+        OptionalFilter.MinProfit => controls with { MinProfitOn = true },
+        OptionalFilter.MinMargin => controls with { MinMarginOn = true },
         OptionalFilter.ForceRefresh => controls with { ForceRefresh = true },
         _ => controls,
     };
@@ -138,6 +170,9 @@ public static class SearchBuilder
         OptionalFilter.HideBookNotOwned => controls with { HideBookNotOwned = false },
         OptionalFilter.OnlyCanCraft => controls with { OnlyCanCraft = false },
         OptionalFilter.NameContains => controls with { NameOn = false, NameContains = "" },
+        OptionalFilter.MinSalesPerDay => controls with { MinSalesOn = false, MinSalesPerDay = DefaultMinSalesPerDay },
+        OptionalFilter.MinProfit => controls with { MinProfitOn = false, MinProfit = DefaultMinProfit },
+        OptionalFilter.MinMargin => controls with { MinMarginOn = false, MinMarginPercent = DefaultMinMarginPercent },
         OptionalFilter.ForceRefresh => controls with { ForceRefresh = false },
         _ => controls,
     };
@@ -162,26 +197,26 @@ public static class SearchBuilder
     /// <param name="summary">The summary for the current controls, or null while it is still being counted.</param>
     public static bool CanSearch(string? problem, SearchSummary? summary) => problem is null && summary is not { NothingMatches: true };
 
-    /// <summary>The rows to show: hidden kinds dropped, then the best rows by the chosen sort.</summary>
+    /// <summary>The rows to show: hidden kinds and rows under a minimum dropped, then the best rows by the chosen sort.</summary>
     /// <param name="rows">The priced rows.</param>
-    /// <param name="controls">The controls (hide filters and show-top count).</param>
+    /// <param name="controls">The controls (hide and minimum filters, and show-top count).</param>
     /// <param name="column">The sort column.</param>
     /// <param name="ascending">True for lowest first.</param>
     /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
     public static ResultView View(IReadOnlyList<BoardRow> rows, SearchControls controls, BoardColumn column, bool ascending, PlayerCrafting? player = null)
     {
-        var visible = RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert, player, controls.HideBookNotOwned, controls.OnlyCanCraft);
+        var visible = MinimumFilter.Visible(RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert, player, controls.HideBookNotOwned, controls.OnlyCanCraft), controls);
         return new ResultView(BoardSort.Top(visible, column, ascending, controls.ShowTop), visible.Count);
     }
 
-    /// <summary>The rows to show: hidden kinds dropped, then sorted by every key in turn, then the show-top cut.</summary>
+    /// <summary>The rows to show: hidden kinds and rows under a minimum dropped, then sorted by every key in turn, then the show-top cut.</summary>
     /// <param name="rows">The priced rows.</param>
-    /// <param name="controls">The controls (hide filters and show-top count).</param>
+    /// <param name="controls">The controls (hide and minimum filters, and show-top count).</param>
     /// <param name="keys">The sort levels, first is the main sort.</param>
     /// <param name="player">The character's crafting reading, or null when none is loaded.</param>
     public static ResultView View(IReadOnlyList<BoardRow> rows, SearchControls controls, IReadOnlyList<SortKey> keys, PlayerCrafting? player = null)
     {
-        var visible = RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert, player, controls.HideBookNotOwned, controls.OnlyCanCraft);
+        var visible = MinimumFilter.Visible(RowFilter.Visible(rows, controls.HideMasterBook, controls.HideExpert, player, controls.HideBookNotOwned, controls.OnlyCanCraft), controls);
         return new ResultView(BoardSort.Top(visible, keys, controls.ShowTop), visible.Count);
     }
 }

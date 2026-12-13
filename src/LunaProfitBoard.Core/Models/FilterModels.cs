@@ -50,6 +50,8 @@ public enum BoardColumn
     Profit,
     /// <summary>Profit as a percent of net.</summary>
     Margin,
+    /// <summary>Profit times home world sales per day.</summary>
+    ProfitPerDay,
     /// <summary>Home world sales per day.</summary>
     HomeSalesPerDay,
     /// <summary>Data center sales per day.</summary>

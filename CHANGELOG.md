@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0.0 - 2026-12-12
+
+The first full release.
+
+- **Pick a look.** A new **Settings** window has six themes, and you can change any colour, copy a theme as text or paste one in. The themes are ported from Luna Gil Tracker, another of my plugins, under the same AGPL-3.0 licence.
+- **Profit/day** is a new column: profit times how many sell on your home world each day. That figure counts items rather than separate sales, so treat it as the most you could make.
+- **Set minimums** for sales a day, profit or margin under **+ Add filter**. With a sales minimum, items that sell too slowly are dropped before their materials are fetched, so searches are smaller.
+- **Hover an item name** for a card like the game's item tooltip: icon, rarity colour, stats, jobs, description and, for food and medicine, what it gives. Your recipe notes show underneath.
+
 ## 0.16.0.0 - 2026-12-10
 
 - **Materials are priced for the amount a craft really needs.** The board used to cost every material at its single cheapest unit, so one lone cheap listing could make a recipe look far better than it is. It now looks at the listings and prices the cheapest units you'd have to buy, moving up to the next listing when the first runs out.

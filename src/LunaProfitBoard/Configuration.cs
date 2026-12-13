@@ -79,6 +79,27 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Where materials may be bought: My region (default, the player's own data center) or All data centers. An older file lacks it and loads My region.</summary>
     public LunaProfitBoard.Core.Models.MaterialScope MaterialScope { get; set; } = LunaProfitBoard.Core.Models.MaterialScope.MyRegion;
 
+    /// <summary>The minimum sales a day filter has been added. An older file lacks it and loads false.</summary>
+    public bool MinSalesOn { get; set; }
+
+    /// <summary>The fewest home world sales a day, when that filter has been added. An older file lacks it and loads 1.0.</summary>
+    public double MinSalesPerDay { get; set; } = 1.0;
+
+    /// <summary>The minimum profit filter has been added. An older file lacks it and loads false.</summary>
+    public bool MinProfitOn { get; set; }
+
+    /// <summary>The lowest profit in gil, when that filter has been added. An older file lacks it and loads 1000.</summary>
+    public int MinProfit { get; set; } = 1000;
+
+    /// <summary>The minimum margin filter has been added. An older file lacks it and loads false.</summary>
+    public bool MinMarginOn { get; set; }
+
+    /// <summary>The lowest margin in percent, when that filter has been added. An older file lacks it and loads 10.0.</summary>
+    public double MinMarginPercent { get; set; } = 10.0;
+
+    /// <summary>The look: a preset and any colours changed by hand. An older file lacks it and loads the default preset.</summary>
+    public LunaProfitBoard.Core.Theme.ThemeSettings Theme { get; set; } = new();
+
     // A hand-edited or older file can load a null collection.
     [OnDeserialized]
     internal void OnDeserialized(StreamingContext context)
@@ -90,6 +111,7 @@ public sealed class Configuration : IPluginConfiguration
         CategoryKey ??= "any";
         JobName ??= "";
         NameContains ??= "";
+        Theme = LunaProfitBoard.Core.Theme.ThemeResolver.Repair(Theme, out _);
     }
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);

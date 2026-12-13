@@ -84,6 +84,7 @@ public static class BoardSort
         BoardColumn.Cost => r.Cost is null,
         BoardColumn.Profit => r.Profit is null,
         BoardColumn.Margin => r.MarginPercent is null,
+        BoardColumn.ProfitPerDay => RowFormat.ShownWhole(SaleMath.ProfitPerDay(r.Profit, r.HomeSalesPerDay)) is null,
         // A figure the cell shows blank (not a number, infinite, too big) is blank here too.
         BoardColumn.HomeSalesPerDay => RowFormat.ShownTenths(r.HomeSalesPerDay) is null,
         BoardColumn.DcSalesPerDay => RowFormat.ShownTenths(r.DcSalesPerDay) is null,
@@ -105,6 +106,8 @@ public static class BoardSort
         BoardColumn.Cost => (a, b) => RowFormat.ShownWhole(a.Cost)!.Value.CompareTo(RowFormat.ShownWhole(b.Cost)!.Value),
         BoardColumn.Profit => (a, b) => RowFormat.ShownWhole(a.Profit)!.Value.CompareTo(RowFormat.ShownWhole(b.Profit)!.Value),
         BoardColumn.Margin => (a, b) => RowFormat.ShownTenths(a.MarginPercent)!.Value.CompareTo(RowFormat.ShownTenths(b.MarginPercent)!.Value),
+        BoardColumn.ProfitPerDay => (a, b) => RowFormat.ShownWhole(SaleMath.ProfitPerDay(a.Profit, a.HomeSalesPerDay))!.Value
+            .CompareTo(RowFormat.ShownWhole(SaleMath.ProfitPerDay(b.Profit, b.HomeSalesPerDay))!.Value),
         BoardColumn.HomeSalesPerDay => (a, b) => RowFormat.ShownTenths(a.HomeSalesPerDay)!.Value.CompareTo(RowFormat.ShownTenths(b.HomeSalesPerDay)!.Value),
         BoardColumn.DcSalesPerDay => (a, b) => RowFormat.ShownTenths(a.DcSalesPerDay)!.Value.CompareTo(RowFormat.ShownTenths(b.DcSalesPerDay)!.Value),
         BoardColumn.HomeAverageSale => (a, b) => RowFormat.ShownWhole(a.HomeAverageSale)!.Value.CompareTo(RowFormat.ShownWhole(b.HomeAverageSale)!.Value),

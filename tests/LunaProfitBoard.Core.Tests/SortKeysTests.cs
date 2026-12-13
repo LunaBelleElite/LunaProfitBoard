@@ -59,6 +59,15 @@ public class SortKeysTests
         Assert.Equal(keys, SortKeys.Parse(SortKeys.Format(keys), "Cost", false));
     }
 
+    [Fact]
+    public void A_profit_per_day_sort_reads_and_saves_by_name()
+    {
+        SortKey[] keys = [new(BoardColumn.ProfitPerDay, true)];
+        Assert.Equal(keys, SortKeys.Parse(["ProfitPerDay desc"], "Level", false));
+        Assert.Equal(["ProfitPerDay desc"], SortKeys.Format(keys));
+        Assert.True(SortKeys.DefaultDescending(BoardColumn.ProfitPerDay));
+    }
+
     // Header click (owner ruling D9, 2026-12-08: a click on the main column's header only flips its direction and keeps
     // the then-by levels; a click on any other header sets it alone and clears them)
 

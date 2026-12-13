@@ -26,4 +26,24 @@ public static class SaleMath
     /// <param name="profit">The profit.</param>
     /// <param name="net">The net sale after tax.</param>
     public static decimal? MarginPercent(decimal profit, long net) => net > 0 ? profit * 100m / net : null;
+
+    /// <summary>
+    /// Profit times sales per day; a loss gives a negative figure. Null when either is unknown, the sales figure is not finite
+    /// or is 1e27 or more in size, or the product does not fit a decimal.
+    /// </summary>
+    /// <param name="profit">The profit on one sale.</param>
+    /// <param name="salesPerDay">How many sell per day.</param>
+    public static decimal? ProfitPerDay(decimal? profit, double? salesPerDay)
+    {
+        if (profit is not { } p || salesPerDay is not { } s || !double.IsFinite(s) || Math.Abs(s) >= 1e27)
+            return null;
+        try
+        {
+            return p * (decimal)s;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
 }
