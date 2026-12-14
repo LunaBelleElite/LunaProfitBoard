@@ -1,3 +1,4 @@
+using System.IO;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
@@ -62,7 +63,7 @@ public sealed class Plugin : IDalamudPlugin
         var lsl = new LslSession(new DalamudLunaShoppingList(PluginInterface), LslCheckEvery, warn);
         var gil = new GilSession(new DalamudGilTracker(PluginInterface), GilCheckEvery, warn);
         playerCrafting = new DalamudPlayerCrafting(Framework, PlayerState, UnlockState, ClientState, DataManager, (ex, what) => Log.Error(ex, what));
-        settingsWindow = new SettingsWindow(configuration);
+        settingsWindow = new SettingsWindow(configuration, Path.Combine(PluginInterface.GetPluginConfigDirectory(), "themes"));
         var itemDetails = new ItemDetailsCache(new LuminaItemDetails(DataManager, (ex, what) => Log.Error(ex, what)).Get);
         boardWindow = new BoardWindow(configuration, refresh, worldData, lsl, gil, playerCrafting, itemDetails, TextureProvider, OpenSettings);
         windowSystem.AddWindow(boardWindow);

@@ -33,10 +33,12 @@ public class SettingsTextTests
     [InlineData(ThemeSlot.PanelAlt, "Colours buttons, boxes and striped table rows.")]
     [InlineData(ThemeSlot.Rule, "Colours the thin separator and table lines.")]
     [InlineData(ThemeSlot.Border, "Colours the outlines of windows and boxes.")]
-    [InlineData(ThemeSlot.HeaderBg, "Colours the title bar and the table header.")]
+    // Superseded 2026-12-14 (ver-1.2.0.0): was "Colours the title bar and the table header."
+    [InlineData(ThemeSlot.HeaderBg, "Colours the title bar and the table header. Light themes pale it so dark text shows.")]
     [InlineData(ThemeSlot.Text, "Colours body text.")]
     [InlineData(ThemeSlot.TextMuted, "Colours secondary, dimmed text.")]
-    [InlineData(ThemeSlot.HeaderText, "Colours text on the title bar and the table header.")]
+    // Superseded 2026-12-14 (ver-1.2.0.0): was "Colours text on the title bar and the table header."
+    [InlineData(ThemeSlot.HeaderText, "Colours text on the title bar and the table header. Light themes use the body text colour there instead.")]
     [InlineData(ThemeSlot.Accent, "Colours tick marks, the progress bar and the tint on buttons under the pointer.")]
     [InlineData(ThemeSlot.ScrollGrab, "Colours the draggable part of a scrollbar.")]
     [InlineData(ThemeSlot.ScrollGrabHover, "Colours the scrollbar grab under the pointer.")]
@@ -80,5 +82,51 @@ public class SettingsTextTests
         Assert.Equal("Reset to preset", SettingsText.ResetToPreset);
         Assert.Equal("Copy theme as text", SettingsText.CopyTheme);
         Assert.Equal("Paste theme", SettingsText.PasteTheme);
+    }
+
+    [Fact]
+    public void My_themes_texts_are_pinned()
+    {
+        Assert.Equal("Themes you save are kept as small files of their own, so a settings reset does not remove them.", SettingsText.MyThemesTooltip);
+        Assert.Equal("Name the theme you are using now, then press Save.", SettingsText.ThemeNameTooltip);
+        Assert.Equal("Save", SettingsText.ThemeSave);
+        Assert.Equal("Replace", SettingsText.ThemeReplace);
+        Assert.Equal("Saves the current colours under this name. A theme with the same name is replaced.", SettingsText.ThemeSaveTooltip);
+        Assert.Equal("Your saved themes. Theme files you put in the themes folder show here too.", SettingsText.ThemeListTooltip);
+        Assert.Equal("Load", SettingsText.ThemeLoad);
+        Assert.Equal("Applies the chosen theme. Your current colours are replaced, so save them first to keep them.", SettingsText.ThemeLoadTooltip);
+        Assert.Equal("Delete", SettingsText.ThemeDelete);
+        Assert.Equal("Confirm delete", SettingsText.ThemeConfirmDelete);
+        Assert.Equal("Deletes the chosen theme file. You are asked to press it twice.", SettingsText.ThemeDeleteTooltip);
+        Assert.Equal("Open themes folder", SettingsText.ThemeFolder);
+        Assert.Equal("Opens the themes folder, to back up your theme files or send one to someone.", SettingsText.ThemeFolderTooltip);
+
+        Assert.Equal("My themes", ThemeLibraryText.Heading);
+        Assert.Equal("No saved themes yet.", ThemeLibraryText.NoneSaved);
+        Assert.Equal("Use a shorter name without \\ / : * ? \" < > |", ThemeLibraryText.BadName);
+        Assert.Equal("Theme saved.", ThemeLibraryText.Saved);
+        Assert.Equal("That theme could not be saved.", ThemeLibraryText.SaveFailed);
+        Assert.Equal("Theme loaded.", ThemeLibraryText.Loaded);
+        Assert.Equal("That file is not a theme.", ThemeLibraryText.LoadFailed);
+        Assert.Equal("Theme deleted.", ThemeLibraryText.Deleted);
+        Assert.Equal("That theme could not be deleted.", ThemeLibraryText.DeleteFailed);
+        Assert.Equal("The folder could not be opened.", ThemeLibraryText.FolderFailed);
+    }
+
+    [Fact]
+    public void ThemeLibraryText_has_no_id_tags()
+    {
+        string[] texts =
+        [
+            ThemeLibraryText.Heading, ThemeLibraryText.NoneSaved, ThemeLibraryText.BadName, ThemeLibraryText.Saved,
+            ThemeLibraryText.SaveFailed, ThemeLibraryText.Loaded, ThemeLibraryText.LoadFailed, ThemeLibraryText.Deleted,
+            ThemeLibraryText.DeleteFailed, ThemeLibraryText.FolderFailed,
+            SettingsText.MyThemesTooltip, SettingsText.ThemeNameTooltip, SettingsText.ThemeSave, SettingsText.ThemeReplace,
+            SettingsText.ThemeSaveTooltip, SettingsText.ThemeListTooltip, SettingsText.ThemeLoad, SettingsText.ThemeLoadTooltip,
+            SettingsText.ThemeDelete, SettingsText.ThemeConfirmDelete, SettingsText.ThemeDeleteTooltip, SettingsText.ThemeFolder,
+            SettingsText.ThemeFolderTooltip,
+        ];
+
+        Assert.All(texts, t => Assert.DoesNotContain("##", t));
     }
 }

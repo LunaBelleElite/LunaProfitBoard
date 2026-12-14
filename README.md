@@ -69,6 +69,10 @@ Luna Profit Board shows up in the installer, along with the others.
 - Hover a column header to see what that figure means. The dropdowns, filters
   and buttons explain themselves on hover too.
 - Items that can be high quality get a row for NQ and one for HQ.
+- **Show columns**, above the table, hides the columns you don't care about.
+  An outline on the button tells you some are hidden. The tick and Crafts
+  columns always show, and your choice is remembered.
+- If a cell or heading is too narrow for its text, hover it to read all of it.
 - **Profit/day** is profit times how many sell a day on your home world. That
   figure counts items, not separate sales, so it's the most you could make if
   every one sold were yours.
@@ -94,8 +98,11 @@ Luna Profit Board shows up in the installer, along with the others.
   Parchment, Ink blue, Forest banker, Burgundy leather and Moonlit plum.
 - Change any colour you don't like. **Reset** beside it, or **Reset to preset**,
   puts it back.
-- **Copy theme as text** and **Paste theme** let you keep a theme or hand it to a
-  friend.
+- **My themes** saves your colours under a name, so you can load them again
+  later. Each one is a small text file, and **Open themes folder** shows you
+  where they are, for backing up or sending to someone.
+- **Copy theme as text** and **Paste theme** hand a theme to a friend without
+  any files.
 - Profit and margin show green when you'd gain and red when you'd lose, in all
   six looks. Your colours are remembered.
 
@@ -170,8 +177,8 @@ Luna Profit Board is free software under the GNU Affero General Public License
 version 3, which you'll find in the `LICENSE` file. Copyright 2026
 LunaBelleElite.
 
-The themes and settings window come from Luna Gil Tracker, another of my
-plugins, under the same licence.
+The themes, the settings window, saved themes and the column chooser come from
+Luna Gil Tracker, another of my plugins, under the same licence.
 
 Prices come from [Universalis](https://universalis.app), a community-run market
 board service. Thanks to the people who keep it running.

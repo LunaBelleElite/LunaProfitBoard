@@ -59,6 +59,14 @@ internal static class ThemeStyle
         return new ColourScope(3);
     }
 
+    /// <summary>An outline in the readable accent colour round the next framed control, such as a button that marks a setting as changed.</summary>
+    public static IDisposable PushOutline(ThemePalette p)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Border, p.CheckMark);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1.5f * ImGuiHelpers.GlobalScale);
+        return new OutlineScope();
+    }
+
     /// <summary>Two thin lines in the accent colour across the content width.</summary>
     public static void DoubleRule(ThemePalette p)
     {
@@ -206,6 +214,19 @@ internal static class ThemeStyle
             if (done) return;
             done = true;
             ImGui.PopStyleColor(colours);
+        }
+    }
+
+    private sealed class OutlineScope : IDisposable
+    {
+        private bool done;
+
+        public void Dispose()
+        {
+            if (done) return;
+            done = true;
+            ImGui.PopStyleVar(1);
+            ImGui.PopStyleColor(1);
         }
     }
 }

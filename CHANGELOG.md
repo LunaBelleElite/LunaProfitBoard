@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0.0 - 2026-12-14
+
+- **Show only the columns you want.** A **Show columns** button above the table lets you untick any column, and your choice is remembered. The tick and Crafts columns always show.
+- **My themes.** In Settings you can now save your colours under a name, load them again or delete them. Each theme is a small text file, and **Open themes folder** takes you to them.
+- **Cut-off text shows in full.** Hover a cell or heading that doesn't fit its column.
+- Table lines are stronger in every look, so columns are easier to tell apart.
+- Parchment and Burgundy leather now have pale title and table header bands with dark text.
+- These come from Luna Gil Tracker 1.6.0.0, another of my plugins, under the same AGPL-3.0 licence.
+
 ## 1.1.0.0 - 2026-12-13
 
 - **Send items to Luna Gil Tracker's watch list.** Right-click a row and pick **Add to Gil Tracker watch list**, or **Add ticked items to Gil Tracker watch list** for every ticked row the table is showing. Items are watched in either quality on your home world with no target price, and you're told which ones you were already watching. This needs a newer Luna Gil Tracker.

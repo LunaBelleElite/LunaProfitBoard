@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Utility;
@@ -49,6 +50,18 @@ internal sealed class BoardWindow : Window
     private IReadOnlyList<SortKey> sortKeys;
     // True when the levels changed from the sort row (or at start), so the table's header arrow must be set to the main sort.
     private bool syncHeaderSort = true;
+    // The board columns hidden from the table; the saved settings are the source of truth (see SyncColumns). Replaced, never
+    // changed in place.
+    private HashSet<BoardColumn> hiddenColumns;
+    // True when hiddenColumns must be put into ImGui's table: at start and after a choice from the Show columns list.
+    private bool pushColumns = true;
+    // Frames left in which a header sort reported by ImGui is not taken, because ImGui may move its own sort when a sorted
+    // column is hidden or shown.
+    private int settleFrames;
+    private const int SettleFrameCount = 2;
+    private const string ColumnsPopupId = "showColumns";
+    // Whether the hovered Item cell is cut off, for the hover drawn when there is no item card.
+    private bool nameCut;
     private readonly HashSet<(uint Recipe, Quality Quality)> ticked = new();
     private readonly Dictionary<(uint Recipe, Quality Quality), int> quantities = new();
     private string exportNote = "";
@@ -89,6 +102,7 @@ internal sealed class BoardWindow : Window
             MaximumSize = new Vector2(10000, 10000),
         };
         sortKeys = SortKeys.Parse(config.SortOrder, config.SortColumn, config.SortDescending);
+        hiddenColumns = BoardColumns.Hidden(config.HiddenColumns);
         controls = SearchBuilder.Normalize(new SearchControls(
             config.CategoryKey, config.JobName, config.ShowTop,
             config.LevelRangeOn, config.MinLevel, config.MaxLevel,
@@ -644,7 +658,11 @@ internal sealed class BoardWindow : Window
             ImGui.TextDisabled("No board yet. Press Search prices.");
             return;
         }
+        // The Show columns button is drawn even with no rows, so columns hidden by mistake can always be brought back.
+        ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled(SearchText.ShownLine(rows.Count, shown.Total));
+        ImGui.SameLine();
+        DrawColumnsButton();
         DrawSortRow();
         if (rows.Count == 0)
             return;
@@ -653,13 +671,14 @@ internal sealed class BoardWindow : Window
         var avail = ImGui.GetContentRegionAvail();
         var outer = new Vector2(0f, Math.Max(avail.Y, 120f * ImGuiHelpers.GlobalScale));
         var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable
-            | ImGuiTableFlags.Sortable | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingFixedFit;
+            | ImGuiTableFlags.Sortable | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Hideable;
         var open = ImGui.BeginTable("##board", Columns.Length + 2, flags, outer);
         try
         {
             if (!open) return;
             ImGui.TableSetupScrollFreeze(0, 1);
-            ImGui.TableSetupColumn("Export", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort);
+            // The tick and Crafts columns always show: ticking feeds the exports and the Crafts count.
+            ImGui.TableSetupColumn("Export", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoHide);
             foreach (var column in Columns)
             {
                 var columnFlags = ImGuiTableColumnFlags.None;
@@ -673,18 +692,25 @@ internal sealed class BoardWindow : Window
                     columnFlags |= ImGuiTableColumnFlags.PreferSortDescending;
                 ImGui.TableSetupColumn(RowFormat.Header(column), columnFlags, column == BoardColumn.Name ? 220f * ImGuiHelpers.GlobalScale : 0f);
             }
-            ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort, 90f * ImGuiHelpers.GlobalScale);
+            ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoHide, 90f * ImGuiHelpers.GlobalScale);
             // DefaultSort only applies the first time ImGui sees the table, and ImGui keeps its own saved header sort, so the
-            // arrow is set from the main sort here whenever the sort row (or loading) changed it. ReadSort then sees a dirty spec
-            // equal to the main sort, which SortKeys.FromHeader treats as no click.
-            if (syncHeaderSort)
+            // arrow is set from the main sort here whenever the sort row (or loading, or a column choice) changed it. ReadSort
+            // then sees a dirty spec equal to the main sort, which SortKeys.FromHeader treats as no click. While the main sort's
+            // column is hidden the arrow has nowhere to go, so the sync waits until it shows again, and until a choice from the
+            // Show columns list has been put into the table: ImGui drops the sort of a column it still has disabled.
+            if (BoardColumns.SyncHeaderSortNow(syncHeaderSort, pushColumns, hiddenColumns, sortKeys[0].Column))
             {
                 ImGuiP.TableSetColumnSortDirection(FirstDataColumn + Array.IndexOf(Columns, sortKeys[0].Column),
                     sortKeys[0].Descending ? ImGuiSortDirection.Descending : ImGuiSortDirection.Ascending, false);
                 syncHeaderSort = false;
             }
             DrawHeaderRow();
+            // Before ReadSort, so a visibility change made from ImGui's heading menu starts the settling frames first.
+            SyncColumns();
             ReadSort();
+            // Counted only on frames the table is drawn, the only frames ImGui reports a sort.
+            if (settleFrames > 0)
+                settleFrames--;
 
             foreach (var row in rows)
                 DrawRow(row, snap);
@@ -709,20 +735,49 @@ internal sealed class BoardWindow : Window
             if (!ImGui.TableSetColumnIndex(i))
                 continue;
             ImGui.PushID(i);
+            var name = ImGui.TableGetColumnName(i);
+            var metrics = ImGui.GetStyle();
+            var nameWidth = ImGui.CalcTextSize(name).X;
+            // ImGui keeps room for the sort arrow beside every sortable heading, and the board columns are the sortable ones. A
+            // heading may also use the cell padding before ImGui cuts it with "...".
+            var arrow = i >= FirstDataColumn && i - FirstDataColumn < Columns.Length
+                ? CutOffText.SortArrowWidth(ImGui.GetFontSize(), metrics.FramePadding.X)
+                : 0f;
+            var available = ImGui.GetContentRegionAvail().X;
+            var headingCut = CutOffText.IsCut(nameWidth + arrow, available + metrics.CellPadding.X,
+                ImGui.GetCursorScreenPos().X + nameWidth, VisibleRight());
             // Popped before the tooltip below, which is drawn on the popup background.
             using (ThemeStyle.PushHeaderRow(Palette))
-                ImGui.TableHeader(ImGui.TableGetColumnName(i));
+                ImGui.TableHeader(name);
             ImGui.PopID();
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(i < FirstDataColumn ? RowFormat.ExportHeaderTooltip
+                ImGui.SetTooltip(CutOffText.WithName(name, i < FirstDataColumn ? RowFormat.ExportHeaderTooltip
                     : i - FirstDataColumn < Columns.Length ? RowFormat.HeaderTooltip(Columns[i - FirstDataColumn])
-                    : RowFormat.CraftsHeaderTooltip);
+                    : RowFormat.CraftsHeaderTooltip, headingCut));
         }
+    }
+
+    // The right edge of what the table shows; inside the table, the window is the table's own scrolling area.
+    private static float VisibleRight() => ImGui.GetWindowPos().X + ImGui.GetWindowSize().X;
+
+    // True for the cell text just drawn when it did not fit its column, or ran past the visible edge.
+    private static bool CutNow(float available)
+        => CutOffText.IsCut(ImGui.GetItemRectSize().X, available, ImGui.GetItemRectMax().X, VisibleRight());
+
+    // All of a cut-off cell, wrapped. Unformatted, so a percent sign in game text is only a percent sign.
+    private static void ShowFullText(string text)
+    {
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(360f * ImGuiHelpers.GlobalScale);
+        ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
     }
 
     /// <summary>
     /// Takes a header click: a click on the main column's header flips its direction and keeps the then-by levels; any other
-    /// header becomes the only sort level. Read only when ImGui marks the sort changed.
+    /// header becomes the only sort level. Read only when ImGui marks the sort changed. Right after columns are hidden or shown,
+    /// and for a hidden column, the sort ImGui reports is its own adjustment rather than a click, so it is cleared and not taken.
     /// </summary>
     private void ReadSort()
     {
@@ -733,10 +788,118 @@ internal sealed class BoardWindow : Window
         {
             var spec = specs.Specs;
             var index = spec.ColumnIndex - FirstDataColumn;
-            if (index >= 0 && index < Columns.Length)
+            BoardColumn? reported = index >= 0 && index < Columns.Length ? Columns[index] : null;
+            if (BoardColumns.TakeHeaderSpec(reported, hiddenColumns, settleFrames > 0))
                 SetSort(SortKeys.FromHeader(sortKeys, Columns[index], spec.SortDirection == ImGuiSortDirection.Descending), fromHeader: true);
         }
         specs.SpecsDirty = false;
+    }
+
+    /// <summary>
+    /// Keeps ImGui's table visibility and the saved choice in step. Called inside the table, after its header row. A choice from
+    /// the Show columns list (or the saved one, at start) is pushed into ImGui; otherwise ImGui's own state is read back, which
+    /// takes a change made from its heading menu, and saved. At least one board column stays shown.
+    /// </summary>
+    private void SyncColumns()
+    {
+        if (pushColumns)
+        {
+            for (var i = 0; i < Columns.Length; i++)
+                ImGui.TableSetColumnEnabled(FirstDataColumn + i, !hiddenColumns.Contains(Columns[i]));
+            pushColumns = false;
+            // ImGui applies this next frame and may move its own sort then.
+            settleFrames = SettleFrameCount;
+            return;
+        }
+
+        var reported = Columns
+            .Where((c, i) => (ImGui.TableGetColumnFlags(FirstDataColumn + i) & ImGuiTableColumnFlags.IsEnabled) == 0)
+            .ToHashSet();
+        var next = BoardColumns.Normalize(reported);
+        if (!next.SetEquals(hiddenColumns))
+            ChooseColumns(next, fromTable: true);
+        // Every board column was hidden from ImGui's menu; put the item back.
+        if (next.Count != reported.Count)
+            pushColumns = true;
+    }
+
+    /// <summary>Takes a new set of hidden columns, saves it, and holds header sorts back while ImGui settles.</summary>
+    private void ChooseColumns(HashSet<BoardColumn> next, bool fromTable)
+    {
+        hiddenColumns = next;
+        config.HiddenColumns = BoardColumns.Names(next);
+        dirty = true;
+        settleFrames = SettleFrameCount;
+        syncHeaderSort = true;
+        if (!fromTable)
+            pushColumns = true;
+    }
+
+    /// <summary>The Show columns button on the shown line, and the list of ticks it opens.</summary>
+    private void DrawColumnsButton()
+    {
+        if (ColumnsListButton())
+            ImGui.OpenPopup(ColumnsPopupId);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(BoardColumns.ButtonTooltip);
+        if (!ImGui.BeginPopup(ColumnsPopupId))
+            return;
+
+        try
+        {
+            ImGui.TextDisabled(BoardColumns.ListHeading);
+            ImGui.Separator();
+            foreach (var column in BoardColumns.Hideable)
+            {
+                var shownNow = !hiddenColumns.Contains(column);
+                if (ImGui.Checkbox(RowFormat.Header(column) + "##col" + (int)column, ref shownNow))
+                    ChooseColumns(BoardColumns.Toggle(hiddenColumns, column, shownNow), fromTable: false);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(RowFormat.HeaderTooltip(column));
+            }
+
+            if (ImGui.Button(BoardColumns.ShowAll + "###showAllColumns"))
+                ChooseColumns(new HashSet<BoardColumn>(), fromTable: false);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(BoardColumns.ShowAllTooltip);
+        }
+        finally
+        {
+            ImGui.EndPopup();
+        }
+    }
+
+    // A columns icon, the button words and a down arrow, outlined in the accent colour while any column is hidden. The icons come
+    // from another font than the words, so all three are drawn over an unlabelled button. Ported from Luna Gil Tracker (same
+    // author, AGPL-3.0).
+    private bool ColumnsListButton()
+    {
+        var text = BoardColumns.ButtonText(hiddenColumns.Count);
+        var icon = FontAwesomeIcon.Columns.ToIconString();
+        var caret = FontAwesomeIcon.CaretDown.ToIconString();
+        ImGui.PushFont(UiBuilder.IconFont);
+        var iconWidth = ImGui.CalcTextSize(icon).X;
+        var caretWidth = ImGui.CalcTextSize(caret).X;
+        ImGui.PopFont();
+
+        var padding = ImGui.GetStyle().FramePadding;
+        var gap = ImGui.GetStyle().ItemInnerSpacing.X;
+        var width = (padding.X * 2f) + iconWidth + gap + ImGui.CalcTextSize(text).X + gap + caretWidth;
+        var start = ImGui.GetCursorScreenPos();
+
+        bool pressed;
+        using (hiddenColumns.Count > 0 ? ThemeStyle.PushOutline(Palette) : null)
+            pressed = ImGui.Button("##showColumns", new Vector2(width, ImGui.GetFrameHeight()));
+
+        var draw = ImGui.GetWindowDrawList();
+        var colour = ImGui.GetColorU32(ImGuiCol.Text);
+        var at = start + padding;
+        ImGui.PushFont(UiBuilder.IconFont);
+        draw.AddText(at, colour, icon);
+        draw.AddText(at with { X = start.X + width - padding.X - caretWidth }, colour, caret);
+        ImGui.PopFont();
+        draw.AddText(at with { X = at.X + iconWidth + gap }, colour, text);
+        return pressed;
     }
 
     /// <summary>
@@ -804,19 +967,28 @@ internal sealed class BoardWindow : Window
 
         foreach (var column in Columns)
         {
-            ImGui.TableNextColumn();
+            // A hidden (or scrolled-away) cell is skipped: a hover or right-click test there would answer for the cell before it.
+            if (!ImGui.TableNextColumn()) continue;
             rightClicked |= RightClickedCell();
             var text = RowFormat.Cell(row, column, player);
             var sign = RowFormat.MoneySign(row, column);
+            var available = ImGui.GetContentRegionAvail().X;
             if (sign != 0)
                 TextIn(sign > 0 ? Palette.Gain : Palette.Loss, text);
             else
                 ImGui.TextUnformatted(text);
 
-            if (column == BoardColumn.Flags && row.Flags != RowFlags.None && ImGui.IsItemHovered())
+            // Flags keeps its own hover, which already names every flag, and Item keeps its card, which holds the full name.
+            var hovered = ImGui.IsItemHovered();
+            if (column == BoardColumn.Flags && row.Flags != RowFlags.None && hovered)
                 ImGui.SetTooltip(RowFormat.FlagTooltip(row.Flags));
-            else if (column == BoardColumn.Name && ImGui.IsItemHovered())
+            else if (column == BoardColumn.Name && hovered)
+            {
+                nameCut = CutNow(available);
                 DrawItemTooltip(row);
+            }
+            else if (hovered && CutNow(available))
+                ShowFullText(text);
         }
 
         ImGui.TableNextColumn();
@@ -837,15 +1009,15 @@ internal sealed class BoardWindow : Window
 
     /// <summary>
     /// The hover on a name: a card for the item, worded by <see cref="ItemTooltipText"/>, with the recipe notes under it.
-    /// Without item details, only the notes.
+    /// Without item details, only the notes, under the full label when the cell is cut off.
     /// </summary>
     private void DrawItemTooltip(BoardRow row)
     {
         var note = RowFormat.NameTooltip(row, player);
         if (itemDetails.Get(row.ItemId) is not { } details)
         {
-            if (note is not null)
-                ImGui.SetTooltip(note);
+            // No card to carry the full name, so a cut-off cell shows its whole label above the notes.
+            if (CutOffText.Hover(RowFormat.Cell(row, BoardColumn.Name, player), nameCut, note) is { } text) ShowFullText(text);
             return;
         }
 

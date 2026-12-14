@@ -2,7 +2,7 @@
 namespace LunaProfitBoard.Core.Theme;
 
 /// <summary>
-/// Chooses which surface the window body is drawn on, so the theme's body text is always readable on it. Pure and colour-only: colours are packed uint in 0xAABBGGRR order.
+/// Chooses which surface the window body is drawn on, so the theme's body text is always readable on it, and the band behind the title bar and the table header. Pure and colour-only: colours are packed uint in 0xAABBGGRR order.
 /// </summary>
 public static class ThemeSurfaces
 {
@@ -16,6 +16,37 @@ public static class ThemeSurfaces
     /// <returns>The packed body colour.</returns>
     public static uint BodyColour(BoardTheme theme) =>
         Contrast(theme.Text, theme.Page) >= MinTextContrast ? theme.Page : theme.Panel;
+
+    /// <summary>True when the theme is dark text on a light panel.</summary>
+    /// <param name="theme">The theme.</param>
+    /// <returns>Whether it is a light theme.</returns>
+    public static bool IsLight(BoardTheme theme) => Luminance(theme.Text) < Luminance(theme.Panel);
+
+    /// <summary>Behind the title bar and the table header row.</summary>
+    /// <param name="theme">The theme.</param>
+    /// <returns>The packed colour.</returns>
+    public static uint BandColour(BoardTheme theme) => ReadableFill(theme, theme.HeaderBg, 0.3);
+
+    // On a light theme the band's label is drawn in the body text colour, so a band too dark for that is paled towards the
+    // panel until it can be read. A dark theme keeps its own colour.
+    private static uint ReadableFill(BoardTheme theme, uint colour, double strength)
+    {
+        if (!IsLight(theme) || Contrast(theme.Text, colour) >= MinTextContrast)
+        {
+            return colour;
+        }
+
+        for (var share = strength; share > 0; share -= 0.05)
+        {
+            var pale = ThemePalette.Mix(theme.Panel, colour, share);
+            if (Contrast(theme.Text, pale) >= MinTextContrast)
+            {
+                return pale;
+            }
+        }
+
+        return theme.Panel;
+    }
 
     /// <summary>The WCAG contrast ratio between two colours.</summary>
     /// <param name="a">The first packed colour.</param>

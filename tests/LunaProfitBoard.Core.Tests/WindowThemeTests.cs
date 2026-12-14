@@ -138,6 +138,20 @@ public class WindowThemeTests
     }
 
     [Fact]
+    public void The_outline_scope_pops_what_it_pushes()
+    {
+        var code = Source(Theming);
+        var body = Assert.Single(Bodies(code, @"\bIDisposable\s+PushOutline\s*\([^)]*\)"));
+
+        Assert.Single(Regex.Matches(body, @"\bImGui\.PushStyleColor\("));
+        Assert.Single(Regex.Matches(body, @"\bImGui\.PushStyleVar\("));
+        Assert.Contains("new OutlineScope()", body);
+        var scope = Assert.Single(Bodies(code, @"\bclass\s+OutlineScope\b[^{]*"));
+        Assert.Contains("ImGui.PopStyleVar(1);", scope);
+        Assert.Contains("ImGui.PopStyleColor(1);", scope);
+    }
+
+    [Fact]
     public void The_window_scope_counts_every_colour_and_variable_it_pushes()
     {
         var code = Source(Theming);

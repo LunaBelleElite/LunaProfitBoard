@@ -104,10 +104,12 @@ public class ThemePaletteTests
 
     [Theory]
     [InlineData("dark-ledger", "#221f19", "#504429", "#705d32", "#3f341f", "#504224", "#6a572c", "#4d4024", "#6e5a2e", "#d1b168", "#705d32")]
-    [InlineData("parchment", "#f6eed5", "#dabcaa", "#c59588", "#e0c7b4", "#d6b3a2", "#c59689", "#663f2f", "#70392d", "#8a2a2a", "#ba8276")]
+    // Superseded 2026-12-14 (ver-1.2.0.0): parchment header hovered/active were "#663f2f", "#70392d", on the unpaled band.
+    [InlineData("parchment", "#f6eed5", "#dabcaa", "#c59588", "#e0c7b4", "#d6b3a2", "#c59689", "#b89886", "#b28979", "#8a2a2a", "#ba8276")]
     [InlineData("ink-blue", "#1b2740", "#394f6a", "#4b6a87", "#2a3f5a", "#354d69", "#456481", "#344d6e", "#48698a", "#9cc4e0", "#4b6a87")]
     [InlineData("forest-banker", "#1d3026", "#505537", "#62613b", "#3d462c", "#505332", "#646138", "#4b5335", "#67673c", "#d8b45a", "#62613b")]
-    [InlineData("burgundy-leather", "#eee2ca", "#e4d2aa", "#e1ca94", "#eedeb8", "#ebd9ac", "#e7d19a", "#744230", "#885938", "#866d3a", "#dfc484")]
+    // Superseded 2026-12-14 (ver-1.2.0.0): burgundy-leather header hovered/active were "#744230", "#885938", on the unpaled band.
+    [InlineData("burgundy-leather", "#eee2ca", "#e4d2aa", "#e1ca94", "#eedeb8", "#ebd9ac", "#e7d19a", "#c9ae8b", "#cdb07e", "#866d3a", "#dfc484")]
     [InlineData("moonlit-plum", "#262033", "#534a66", "#6b6081", "#423954", "#534967", "#6c6084", "#52466c", "#6a5d86", "#c9b6ee", "#6b6081")]
     public void DerivedColoursOfEveryPreset(string id, string stripe, string buttonHovered, string buttonActive, string selectable,
         string selectableHovered, string selectableActive, string headerHovered, string headerActive, string checkMark, string progress)
@@ -139,6 +141,53 @@ public class ThemePaletteTests
         Assert.Equal(gain, Hex(p.Gain));
         Assert.Equal(loss, Hex(p.Loss));
         Assert.Equal(warning, Hex(p.Warning));
+    }
+
+    [Theory]
+    [InlineData("dark-ledger", "#241f17", "#e8dcc0")]
+    [InlineData("parchment", "#c7bca4", "#33261a")]
+    [InlineData("ink-blue", "#1b2a4a", "#dfe6f2")]
+    [InlineData("forest-banker", "#1c3328", "#ece4cc")]
+    [InlineData("burgundy-leather", "#c3ab9b", "#33241a")]
+    [InlineData("moonlit-plum", "#2a2140", "#ebe6f5")]
+    public void BandAndBandTextOfEveryPreset(string id, string band, string bandText)
+    {
+        var p = Palette(id);
+        Assert.Equal(band, Hex(p.TitleBg));
+        Assert.Equal(band, Hex(p.TableHeaderBg));
+        Assert.Equal(bandText, Hex(p.HeaderText));
+    }
+
+    [Theory]
+    [InlineData("dark-ledger", "#887f6b")]
+    [InlineData("parchment", "#837350")]
+    [InlineData("ink-blue", "#7b89a2")]
+    [InlineData("forest-banker", "#848f7d")]
+    [InlineData("burgundy-leather", "#867458")]
+    [InlineData("moonlit-plum", "#8a829b")]
+    public void TableLinesOfEveryPreset(string id, string line)
+    {
+        var p = Palette(id);
+        Assert.Equal(line, Hex(p.TableBorderStrong));
+        Assert.Equal(line, Hex(p.TableBorderLight));
+    }
+
+    [Fact]
+    public void SurfacesOfALightTheme_UseTheBandAndTheBodyText()
+    {
+        var t = Preset("parchment");
+        var p = ThemePalette.Build(t);
+        Assert.Equal(t.Text, p.HeaderText);
+        Assert.Equal(ThemeSurfaces.BandColour(t), p.TitleBg);
+        Assert.Equal(p.TitleBg, p.TableHeaderBg);
+    }
+
+    // Every dark preset has HeaderText equal to Text, so this needs a header text of its own.
+    [Fact]
+    public void SurfacesOfADarkTheme_KeepTheirOwnHeaderText()
+    {
+        var t = Preset("dark-ledger") with { HeaderText = White };
+        Assert.Equal(White, ThemePalette.Build(t).HeaderText);
     }
 
     // Every slot the mapping reads gets its own colour, so a property wired to the wrong slot cannot pass.
@@ -196,8 +245,9 @@ public class ThemePaletteTests
         var p = ThemePalette.Build(t);
         Assert.Equal(t.Border, p.Border);
         Assert.Equal(0u, p.BorderShadow);
-        Assert.Equal(t.Rule, p.TableBorderStrong);
-        Assert.Equal(t.Rule, p.TableBorderLight);
+        // Superseded 2026-12-14 (ver-1.2.0.0): both table borders were t.Rule.
+        Assert.Equal(ThemePalette.Mix(t.Rule, t.Text, 0.45), p.TableBorderStrong);
+        Assert.Equal(ThemePalette.Mix(t.Rule, t.Text, 0.45), p.TableBorderLight);
         Assert.Equal(t.Rule, p.Separator);
         Assert.Equal(t.Rule, p.ResizeGrip);
         Assert.Equal(t.Accent, p.ResizeGripHovered);

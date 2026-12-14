@@ -47,6 +47,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>The sort levels, "Sort by" first, at most four, each "&lt;column name&gt; desc" or "&lt;column name&gt; asc". Empty in an older file, which then loads one level from SortColumn and SortDescending. Kept empty by default so a loader that adds to an existing list cannot double it.</summary>
     public List<string> SortOrder { get; set; } = new();
 
+    /// <summary>The board columns hidden from the table, by BoardColumn name ("Name" is Item). Empty shows every column; an older file lacks it and shows every column. Kept empty by default so a loader that adds to an existing list cannot double it.</summary>
+    public List<string> HiddenColumns { get; set; } = new();
+
     // Search controls (plan task 17). An older file lacks these and loads the defaults, which search every category and job.
 
     /// <summary>The category dropdown: "any", "preset:Glamour" and so on, or "cat:123". Default: any.</summary>
@@ -108,6 +111,7 @@ public sealed class Configuration : IPluginConfiguration
         SelectedCategoryIds ??= new();
         SortColumn ??= "Profit";
         SortOrder ??= new();
+        HiddenColumns ??= new();
         CategoryKey ??= "any";
         JobName ??= "";
         NameContains ??= "";

@@ -12,6 +12,7 @@ public sealed class ThemePalette
     private const uint HalfAlpha = 0x80000000u;
     private const int Steps = 20;
     private const double MarkContrast = 3.0;
+    private const double TableLineStrength = 0.45;
 
     private ThemePalette(BoardTheme theme)
     {
@@ -37,17 +38,20 @@ public sealed class ThemePalette
         SelectableHovered = Fill(Panel, theme.Selection, Text, 0.30);
         SelectableActive = Fill(Panel, theme.Selection, Text, 0.45);
 
-        HeaderText = theme.HeaderText;
-        TitleBg = theme.HeaderBg;
-        TableHeaderBg = theme.HeaderBg;
-        HeaderRowHovered = Fill(theme.HeaderBg, theme.Accent, theme.HeaderText, 0.25);
-        HeaderRowActive = Fill(theme.HeaderBg, theme.Accent, theme.HeaderText, 0.45);
+        // Light themes draw the band's label in the body text colour on a paled band (as Luna Gil Tracker does); dark themes
+        // keep the header colours.
+        HeaderText = ThemeSurfaces.IsLight(theme) ? theme.Text : theme.HeaderText;
+        TitleBg = ThemeSurfaces.BandColour(theme);
+        TableHeaderBg = TitleBg;
+        HeaderRowHovered = Fill(TableHeaderBg, theme.Accent, HeaderText, 0.25);
+        HeaderRowActive = Fill(TableHeaderBg, theme.Accent, HeaderText, 0.45);
 
         CheckMark = Readable(theme.Accent, new[] { PanelAlt, ButtonHovered, ButtonActive, Panel }, Text, MarkContrast);
         ProgressFill = Fill(PanelAlt, theme.Accent, Text, 0.6);
 
         Border = theme.Border;
         Rule = theme.Rule;
+        TableLine = Mix(theme.Rule, theme.Text, TableLineStrength);
         ScrollbarGrab = theme.ScrollGrab;
         ScrollbarGrabHovered = theme.ScrollGrabHover;
         SliderGrabActive = theme.ButtonActive;
@@ -56,6 +60,8 @@ public sealed class ThemePalette
     }
 
     private uint Rule { get; }
+
+    private uint TableLine { get; }
 
     /// <summary>The window body.</summary>
     public uint Body { get; }
@@ -90,7 +96,7 @@ public sealed class ThemePalette
     /// <summary>The theme's highlight colour as picked, for decoration that carries no text.</summary>
     public uint Accent { get; }
 
-    /// <summary>Text on the title bar and the table header row.</summary>
+    /// <summary>Text on the title bar and the table header row: the body text on a light theme, the header text otherwise.</summary>
     public uint HeaderText { get; }
 
     /// <summary>Window background.</summary>
@@ -183,11 +189,11 @@ public sealed class ThemePalette
     /// <summary>The open tab in an unfocused window.</summary>
     public uint TabUnfocusedActive => ButtonActive;
 
-    /// <summary>Outer table lines.</summary>
-    public uint TableBorderStrong => Rule;
+    /// <summary>Outer table lines: the rule pulled toward the text so columns stand apart (ImGui's table lines cannot be thicker).</summary>
+    public uint TableBorderStrong => TableLine;
 
-    /// <summary>Inner table lines.</summary>
-    public uint TableBorderLight => Rule;
+    /// <summary>Inner table lines: the rule pulled toward the text so columns stand apart (ImGui's table lines cannot be thicker).</summary>
+    public uint TableBorderLight => TableLine;
 
     /// <summary>A table row (none, the surface below shows).</summary>
     public uint TableRowBg => Transparent;
