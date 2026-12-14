@@ -54,7 +54,11 @@ internal sealed class SettingsWindow : Window
         style = null;
     }
 
-    public override void OnClose() => FlushUnsaved();
+    public override void OnClose()
+    {
+        themeDeleteArmed = "";
+        FlushUnsaved();
+    }
 
     /// <summary>Writes the settings if a change is still waiting.</summary>
     public void FlushUnsaved()
@@ -193,6 +197,7 @@ internal sealed class SettingsWindow : Window
             themeChosen = saved ? name : themeChosen;
             // Listed again now: the list below is drawn this frame, and without the new name it would choose the first theme.
             themeNames = themes.Names();
+            themeDeleteArmed = "";
         }
         ImGui.EndDisabled();
         Tip(SettingsText.ThemeSaveTooltip);

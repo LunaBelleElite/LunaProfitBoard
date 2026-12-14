@@ -42,6 +42,17 @@ public class MyThemesWiringTests
             @"themes\.Save\(name, stored\);(?:(?!ImGui\.EndDisabled\(\))[\s\S])*themeNames = themes\.Names\(\);(?:(?!DrawSavedThemes)[\s\S])*ImGui\.EndDisabled\(\);",
             Settings());
 
+    // An armed "Confirm delete" left over from earlier would delete on one later click.
+    [Fact]
+    public void A_save_disarms_the_delete()
+        => Assert.Matches(
+            @"themes\.Save\(name, stored\);(?:(?!ImGui\.EndDisabled\(\))[\s\S])*themeDeleteArmed = """";(?:(?!DrawSavedThemes)[\s\S])*ImGui\.EndDisabled\(\);",
+            Settings());
+
+    [Fact]
+    public void Closing_the_window_disarms_the_delete()
+        => Assert.Matches(@"override void OnClose\(\)\s*\{[^}]*themeDeleteArmed = """";", Settings());
+
     [Fact]
     public void Copy_and_paste_theme_are_unchanged()
     {

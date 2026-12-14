@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0.1 - 2026-12-14
+
+- Fixed: **Confirm delete** for a saved theme no longer stays waiting after you save a theme or close Settings, so a single later click can't delete it.
+
 ## 1.2.0.0 - 2026-12-14
 
 - **Show only the columns you want.** A **Show columns** button above the table lets you untick any column, and your choice is remembered. The tick and Crafts columns always show.
