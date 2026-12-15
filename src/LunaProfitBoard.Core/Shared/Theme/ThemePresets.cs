@@ -1,11 +1,12 @@
-// Ported from Luna Gil Tracker (same author, AGPL-3.0).
-namespace LunaProfitBoard.Core.Theme;
+// LunaPluginsLibrary (AGPL-3.0). Plugins get a copy of this file from the sync script: change it in the library, never in a plugin.
+// Ported from Luna Profit Board (same author, AGPL-3.0).
+namespace LunaPluginsLibrary.Theme;
 
 /// <summary>A named, built-in theme.</summary>
 /// <param name="Id">The stable id stored in settings.</param>
 /// <param name="DisplayName">The name shown to people.</param>
-/// <param name="Theme">The colours.</param>
-public sealed record ThemePreset(string Id, string DisplayName, BoardTheme Theme);
+/// <param name="Colours">The colours.</param>
+public sealed record ThemePreset(string Id, string DisplayName, ThemeColours Colours);
 
 /// <summary>The built-in presets.</summary>
 public static class ThemePresets
@@ -14,9 +15,9 @@ public static class ThemePresets
     public const string DefaultId = "dark-ledger";
 
     /// <summary>Every preset, default first.</summary>
-    // Gil Tracker nudged four colours from its brief (hue kept, 2026-12-11) to reach 4.5:1 against their Panel:
-    // dark-ledger Loss from #c4584a to #c86457 (was 4.04), parchment Gain from #3d7a38 to #3c7937 (was 4.49),
-    // forest-banker Loss from #d9685a to #da6d5f (was 4.38), burgundy-leather Gain from #3a7a3c to #38763a (was 4.28).
+    // 2026-12-11: four colours were nudged (hue kept) to reach 4.5:1 against their Panel:
+    // dark-ledger Loss #c4584a to #c86457 (was 4.04), parchment Gain #3d7a38 to #3c7937 (was 4.49),
+    // forest-banker Loss #d9685a to #da6d5f (was 4.38), burgundy-leather Gain #3a7a3c to #38763a (was 4.28).
     // The last colour of each row is Warning: amber on the dark panels, dark amber on the light ones.
     public static IReadOnlyList<ThemePreset> All { get; } = new[]
     {
@@ -60,41 +61,32 @@ public static class ThemePresets
         var ruleC = Hex(rule);
 
         // A light panel is nudged toward the page, a dark one toward the text.
-        var panelAlt = Blend(panelC, Lightness(panelC) > 0.5 ? pageC : textC, 0.06);
+        var panelAlt = ThemeColour.Blend(panelC, ThemeColour.Luminance(panelC) > 0.5 ? pageC : textC, 0.06);
 
-        var theme = new BoardTheme(
-            Page: pageC, Panel: panelC, PanelAlt: panelAlt, Rule: ruleC, Accent: accentC, Text: textC,
-            TextMuted: Hex(muted), HeaderBg: Hex(headerBg), HeaderText: Hex(headerText), Gain: Hex(gain), Loss: Hex(loss), Warning: Hex(warning),
-            Border: ruleC, ButtonHover: Scale(accentC, 0.8), ButtonActive: Scale(accentC, 0.6), ScrollGrab: ruleC,
-            ScrollGrabHover: accentC, Selection: accentC);
-        return new ThemePreset(id, name, theme);
+        var colours = new ThemeColours(new Dictionary<ThemeSlot, uint>
+        {
+            [ThemeSlot.Page] = pageC,
+            [ThemeSlot.Panel] = panelC,
+            [ThemeSlot.PanelAlt] = panelAlt,
+            [ThemeSlot.Rule] = ruleC,
+            [ThemeSlot.Accent] = accentC,
+            [ThemeSlot.Text] = textC,
+            [ThemeSlot.TextMuted] = Hex(muted),
+            [ThemeSlot.HeaderBg] = Hex(headerBg),
+            [ThemeSlot.HeaderText] = Hex(headerText),
+            [ThemeSlot.Gain] = Hex(gain),
+            [ThemeSlot.Loss] = Hex(loss),
+            [ThemeSlot.Warning] = Hex(warning),
+            [ThemeSlot.Border] = ruleC,
+            [ThemeSlot.ButtonHover] = ThemeColour.Scale(accentC, 0.8),
+            [ThemeSlot.ButtonActive] = ThemeColour.Scale(accentC, 0.6),
+            [ThemeSlot.ScrollGrab] = ruleC,
+            [ThemeSlot.ScrollGrabHover] = accentC,
+            [ThemeSlot.Selection] = accentC,
+        });
+        return new ThemePreset(id, name, colours);
     }
 
     private static uint Hex(string hex) =>
         ThemeColour.TryParseHex(hex, out var c) ? c : throw new ArgumentException("bad preset colour " + hex);
-
-    private static byte Ch(uint c, int shift) => (byte)((c >> shift) & 0xFF);
-
-    private static uint Blend(uint from, uint to, double t)
-    {
-        byte Mix(int shift) => (byte)Math.Round(Ch(from, shift) + (Ch(to, shift) - Ch(from, shift)) * t, MidpointRounding.AwayFromZero);
-        return ThemeColour.FromRgb(Mix(0), Mix(8), Mix(16));
-    }
-
-    private static uint Scale(uint c, double f)
-    {
-        byte S(int shift) => (byte)Math.Round(Ch(c, shift) * f, MidpointRounding.AwayFromZero);
-        return ThemeColour.FromRgb(S(0), S(8), S(16));
-    }
-
-    private static double Lightness(uint c)
-    {
-        static double L(byte v)
-        {
-            var s = v / 255.0;
-            return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
-        }
-
-        return 0.2126 * L(Ch(c, 0)) + 0.7152 * L(Ch(c, 8)) + 0.0722 * L(Ch(c, 16));
-    }
 }

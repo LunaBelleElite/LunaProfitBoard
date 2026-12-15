@@ -115,7 +115,7 @@ public sealed class Configuration : IPluginConfiguration
         CategoryKey ??= "any";
         JobName ??= "";
         NameContains ??= "";
-        Theme = LunaProfitBoard.Core.Theme.ThemeResolver.Repair(Theme, out _);
+        Theme = LunaPluginsLibrary.Theme.ThemeResolver.Repair(Theme, out _);
     }
 
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);

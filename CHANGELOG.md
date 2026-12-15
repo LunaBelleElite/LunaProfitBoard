@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0.0 - 2026-12-15
+
+- **Settings uses the shared Luna settings window**, the same one Luna Gil Tracker uses. Appearance is now a tab, its contents scroll inside a region under the tab bar, and some hover texts are reworded. The title-bar cog opens it too.
+- **Colour vision.** A new choice (Standard, Red-green, Blue-yellow) for the gain, loss and warning colours. Every Luna plugin shares it, so a choice already made in Gil Tracker applies here.
+- **My themes is shared** with Gil Tracker and later Luna plugins. Your old themes are copied across once; a name already used with other colours arrives as "name (Profit Board)". Deleting a theme deletes it for every plugin, so the button reads **Confirm delete (all plugins)**.
+- **Reset to preset** keeps a Button hover or Button pressed colour you stored, and theme names can be longer.
+- **Going back is one-way.** After the first save of any setting under 1.3.0.0 (not just a theme edit, because the whole settings file is rewritten), Profit Board 1.2.0.1 cannot read the settings file, so going back would reset every Profit Board setting.
+
 ## 1.2.0.1 - 2026-12-14
 
 - Fixed: **Confirm delete** for a saved theme no longer stays waiting after you save a theme or close Settings, so a single later click can't delete it.

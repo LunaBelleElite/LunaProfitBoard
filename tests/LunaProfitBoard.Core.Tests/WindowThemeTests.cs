@@ -26,11 +26,18 @@ public class WindowThemeTests
     private static string WithoutComments(string text) => Regex.Replace(
         text, @"(""(?:\\.|[^""\\\r\n])*"")|//[^\r\n]*|/\*.*?\*/", m => m.Groups[1].Success ? m.Value : " ", RegexOptions.Singleline);
 
-    private static List<(string Name, string Code)> Sources()
+    // The library's copy (src/LunaProfitBoard/Shared, written by its sync script, never edited here) draws its own settings
+    // window and widgets with their own pushes and colours. Three guards leave it out; LibraryCopyTests proves nothing else
+    // is in that folder, and SettingsLookWiringTests guards how Profit Board styles the library's window.
+    private static bool IsLibraryCopy(string file) =>
+        Path.GetRelativePath(PluginDir(), file).StartsWith("Shared" + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+
+    private static List<(string Name, string Code)> Sources(bool libraryCopy = true)
     {
         var sep = Path.DirectorySeparatorChar;
         return Directory.EnumerateFiles(PluginDir(), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{sep}bin{sep}") && !f.Contains($"{sep}obj{sep}"))
+            .Where(f => libraryCopy || !IsLibraryCopy(f))
             .Select(f => (Path.GetFileName(f), WithoutComments(File.ReadAllText(f))))
             .ToList();
     }
@@ -62,9 +69,9 @@ public class WindowThemeTests
         return bodies;
     }
 
-    private static void NoHits(string pattern, string why)
+    private static void NoHits(string pattern, string why, bool libraryCopy = true)
     {
-        var hits = Sources()
+        var hits = Sources(libraryCopy)
             .Where(s => s.Name != Theming)
             .SelectMany(s => Regex.Matches(s.Code, pattern).Select(m => $"{s.Name}: {m.Value.Trim()}"))
             .ToList();
@@ -72,19 +79,26 @@ public class WindowThemeTests
         Assert.True(hits.Count == 0, why + Environment.NewLine + string.Join(Environment.NewLine, hits));
     }
 
+    // Renamed 2026-12-15 (ver-1.3.0.0), was The_theme_guard_finds_both_windows: SettingsWindow.cs is deleted and the library's
+    // LunaSettingsWindow draws the settings. The guard must still see the board window, must not find a Profit Board settings
+    // window of its own, and the library's window may be found only inside the Shared copy (SettingsLookWiringTests guards
+    // how it is styled).
     [Fact]
-    public void The_theme_guard_finds_both_windows()
+    public void The_theme_guard_finds_the_board_window_and_leaves_the_library_window_to_its_look()
     {
         var windows = Sources().Where(s => Regex.IsMatch(s.Code, WindowClass)).Select(s => s.Name).ToList();
+        var outsideTheCopy = Sources(libraryCopy: false).Where(s => Regex.IsMatch(s.Code, WindowClass)).Select(s => s.Name).ToList();
 
         Assert.Contains("BoardWindow.cs", windows);
-        Assert.Contains("SettingsWindow.cs", windows);
+        Assert.DoesNotContain("SettingsWindow.cs", windows);
+        Assert.Contains("LunaSettingsWindow.cs", windows);
+        Assert.DoesNotContain("LunaSettingsWindow.cs", outsideTheCopy);
     }
 
     [Fact]
     public void Every_window_pushes_the_theme_in_PreDraw_pops_it_in_PostDraw_and_draws_in_body_text()
     {
-        foreach (var (name, code) in Sources())
+        foreach (var (name, code) in Sources(libraryCopy: false))
         {
             var count = Regex.Matches(code, WindowClass).Count;
             if (count == 0)
@@ -108,16 +122,16 @@ public class WindowThemeTests
     public void Only_ThemeStyle_pushes_or_pops_style()
     {
         NoHits(@"\b(?:Push|Pop)Style(?:Color|Var)\w*|\bImRaii\s*\.\s*\w*(?:Color|Style)\w*",
-            "Push and pop style only through ThemeStyle:");
+            "Push and pop style only through ThemeStyle:", libraryCopy: false);
     }
 
     [Fact]
     public void No_plugin_source_outside_ThemeStyle_holds_a_colour_of_its_own()
     {
         NoHits(@"\bVector4\b|\bImGuiColors\b|\b0x(?=[0-9A-Fa-f_]*[A-Fa-f0-9]{6})[0-9A-Fa-f_]{6,}[uU]?\b",
-            "Take colours from the palette, through ThemeStyle:");
+            "Take colours from the palette, through ThemeStyle:", libraryCopy: false);
         // Also catches a colour written without naming its type, such as TextColored(new(1, 0, 0, 1), ...).
-        NoHits(@"\bTextColored\s*\((?!\s*ThemeStyle\.ToVector\()[^;]*", "TextColored takes a palette colour through ThemeStyle.ToVector:");
+        NoHits(@"\bTextColored\s*\((?!\s*ThemeStyle\.ToVector\()[^;]*", "TextColored takes a palette colour through ThemeStyle.ToVector:", libraryCopy: false);
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 // Ported from Luna Gil Tracker (same author, AGPL-3.0).
+using LunaPluginsLibrary.Theme;
+
 namespace LunaProfitBoard.Core.Theme;
 
 /// <summary>
@@ -28,6 +30,33 @@ public sealed record BoardTheme(
     uint HeaderText, uint Gain, uint Loss, uint Warning, uint Border, uint ButtonHover, uint ButtonActive, uint ScrollGrab,
     uint ScrollGrabHover, uint Selection)
 {
+    /// <summary>The board's theme for the library's resolved colours, slot for slot.</summary>
+    /// <param name="colours">The colours, as <see cref="ThemeResolver.Resolve"/> gives them.</param>
+    /// <returns>The theme.</returns>
+    public static BoardTheme From(ThemeColours colours)
+    {
+        ArgumentNullException.ThrowIfNull(colours);
+        return new BoardTheme(
+            Page: colours[ThemeSlot.Page],
+            Panel: colours[ThemeSlot.Panel],
+            PanelAlt: colours[ThemeSlot.PanelAlt],
+            Rule: colours[ThemeSlot.Rule],
+            Accent: colours[ThemeSlot.Accent],
+            Text: colours[ThemeSlot.Text],
+            TextMuted: colours[ThemeSlot.TextMuted],
+            HeaderBg: colours[ThemeSlot.HeaderBg],
+            HeaderText: colours[ThemeSlot.HeaderText],
+            Gain: colours[ThemeSlot.Gain],
+            Loss: colours[ThemeSlot.Loss],
+            Warning: colours[ThemeSlot.Warning],
+            Border: colours[ThemeSlot.Border],
+            ButtonHover: colours[ThemeSlot.ButtonHover],
+            ButtonActive: colours[ThemeSlot.ButtonActive],
+            ScrollGrab: colours[ThemeSlot.ScrollGrab],
+            ScrollGrabHover: colours[ThemeSlot.ScrollGrabHover],
+            Selection: colours[ThemeSlot.Selection]);
+    }
+
     /// <summary>The colour of one slot.</summary>
     /// <param name="slot">The slot.</param>
     /// <returns>Its packed colour.</returns>

@@ -1,22 +1,27 @@
+using LunaPluginsLibrary.Theme;
 using LunaProfitBoard.Core.Services;
 using LunaProfitBoard.Core.Theme;
 
 namespace LunaProfitBoard.Core.Tests;
 
 /// <summary>
-/// The wording of the settings window. The colour sentences are pinned against what ThemePalette does with each
-/// editable slot.
+/// Profit Board's own wording in the settings window. The colour sentences are pinned against what ThemePalette does
+/// with each editable slot.
+/// Deleted 2026-12-15 (ver-1.3.0.0, library adoption, owner decision Q1 = A: the library's words for the shared
+/// controls): the pins of SettingsText.WindowTitle and Appearance, Preset_reset_copy_paste_and_failure_wording,
+/// Editor_labels, My_themes_texts_are_pinned and ThemeLibraryText_has_no_id_tags, together with the constants and
+/// Profit Board's ThemeLibraryText, because nothing shows them any more.
 /// </summary>
 public class SettingsTextTests
 {
     [Fact]
-    public void Window_button_and_intro_wording()
+    // Renamed 2026-12-15 from Window_button_and_intro_wording: the WindowTitle ("Luna Profit Board: settings") and
+    // Appearance ("Appearance") pins went with their constants (Q1 = A; the library window draws its own title and tab).
+    public void Button_and_intro_wording()
     {
-        Assert.Equal("Luna Profit Board: settings", SettingsText.WindowTitle);
         Assert.Equal("Settings", SettingsText.Button);
         Assert.Equal("Opens the settings window, where you choose how the plugin looks.", SettingsText.ButtonTooltip);
         Assert.Equal("Choose how Luna Profit Board looks. Changes show straight away.", SettingsText.Intro);
-        Assert.Equal("Appearance", SettingsText.Appearance);
     }
 
     [Theory]
@@ -54,79 +59,14 @@ public class SettingsTextTests
 
     [Fact]
     // Superseded 2026-12-12: was every slot (ThemeSlots.All, 18); now every editable slot (16), same owner ruling.
+    // Superseded 2026-12-15 (ver-1.3.0.0): was ThemeSlots.Editable (deleted with Profit Board's ThemeSlot); now
+    // BoardLook.Profile.Slots, the same 16 slots (pinned in ThemeEditorSlotTests).
     public void Every_editable_colour_has_its_own_non_empty_tooltip()
     {
-        var texts = ThemeSlots.Editable.Select(SettingsText.SlotTooltip).ToList();
+        var texts = BoardLook.Profile.Slots.Select(SettingsText.SlotTooltip).ToList();
 
+        Assert.Equal(16, texts.Count);
         Assert.All(texts, t => Assert.False(string.IsNullOrWhiteSpace(t)));
         Assert.Equal(texts.Count, texts.Distinct().Count());
-    }
-
-    [Fact]
-    public void Preset_reset_copy_paste_and_failure_wording()
-    {
-        Assert.Equal("Picks the starting colours. Colours you changed yourself are kept.", SettingsText.PresetTooltip);
-        Assert.Equal("Removes every colour you changed and goes back to the chosen preset.", SettingsText.ResetToPresetTooltip);
-        Assert.Equal("Puts this colour back to the one the preset uses.", SettingsText.SlotResetTooltip);
-        Assert.Equal("Copies this theme to the clipboard as text, so you can share it or keep a backup.", SettingsText.CopyThemeTooltip);
-        Assert.Equal("Applies a theme you copied from this window. Your current colours are replaced.", SettingsText.PasteThemeTooltip);
-        Assert.Equal("That isn't a theme. Copy one from this window.", SettingsText.PasteFailed);
-    }
-
-    [Fact]
-    public void Editor_labels()
-    {
-        Assert.Equal("Preset", SettingsText.PresetLabel);
-        Assert.Equal("Preview", SettingsText.PreviewLabel);
-        Assert.Equal("Reset", SettingsText.SlotReset);
-        Assert.Equal("Reset to preset", SettingsText.ResetToPreset);
-        Assert.Equal("Copy theme as text", SettingsText.CopyTheme);
-        Assert.Equal("Paste theme", SettingsText.PasteTheme);
-    }
-
-    [Fact]
-    public void My_themes_texts_are_pinned()
-    {
-        Assert.Equal("Themes you save are kept as small files of their own, so a settings reset does not remove them.", SettingsText.MyThemesTooltip);
-        Assert.Equal("Name the theme you are using now, then press Save.", SettingsText.ThemeNameTooltip);
-        Assert.Equal("Save", SettingsText.ThemeSave);
-        Assert.Equal("Replace", SettingsText.ThemeReplace);
-        Assert.Equal("Saves the current colours under this name. A theme with the same name is replaced.", SettingsText.ThemeSaveTooltip);
-        Assert.Equal("Your saved themes. Theme files you put in the themes folder show here too.", SettingsText.ThemeListTooltip);
-        Assert.Equal("Load", SettingsText.ThemeLoad);
-        Assert.Equal("Applies the chosen theme. Your current colours are replaced, so save them first to keep them.", SettingsText.ThemeLoadTooltip);
-        Assert.Equal("Delete", SettingsText.ThemeDelete);
-        Assert.Equal("Confirm delete", SettingsText.ThemeConfirmDelete);
-        Assert.Equal("Deletes the chosen theme file. You are asked to press it twice.", SettingsText.ThemeDeleteTooltip);
-        Assert.Equal("Open themes folder", SettingsText.ThemeFolder);
-        Assert.Equal("Opens the themes folder, to back up your theme files or send one to someone.", SettingsText.ThemeFolderTooltip);
-
-        Assert.Equal("My themes", ThemeLibraryText.Heading);
-        Assert.Equal("No saved themes yet.", ThemeLibraryText.NoneSaved);
-        Assert.Equal("Use a shorter name without \\ / : * ? \" < > |", ThemeLibraryText.BadName);
-        Assert.Equal("Theme saved.", ThemeLibraryText.Saved);
-        Assert.Equal("That theme could not be saved.", ThemeLibraryText.SaveFailed);
-        Assert.Equal("Theme loaded.", ThemeLibraryText.Loaded);
-        Assert.Equal("That file is not a theme.", ThemeLibraryText.LoadFailed);
-        Assert.Equal("Theme deleted.", ThemeLibraryText.Deleted);
-        Assert.Equal("That theme could not be deleted.", ThemeLibraryText.DeleteFailed);
-        Assert.Equal("The folder could not be opened.", ThemeLibraryText.FolderFailed);
-    }
-
-    [Fact]
-    public void ThemeLibraryText_has_no_id_tags()
-    {
-        string[] texts =
-        [
-            ThemeLibraryText.Heading, ThemeLibraryText.NoneSaved, ThemeLibraryText.BadName, ThemeLibraryText.Saved,
-            ThemeLibraryText.SaveFailed, ThemeLibraryText.Loaded, ThemeLibraryText.LoadFailed, ThemeLibraryText.Deleted,
-            ThemeLibraryText.DeleteFailed, ThemeLibraryText.FolderFailed,
-            SettingsText.MyThemesTooltip, SettingsText.ThemeNameTooltip, SettingsText.ThemeSave, SettingsText.ThemeReplace,
-            SettingsText.ThemeSaveTooltip, SettingsText.ThemeListTooltip, SettingsText.ThemeLoad, SettingsText.ThemeLoadTooltip,
-            SettingsText.ThemeDelete, SettingsText.ThemeConfirmDelete, SettingsText.ThemeDeleteTooltip, SettingsText.ThemeFolder,
-            SettingsText.ThemeFolderTooltip,
-        ];
-
-        Assert.All(texts, t => Assert.DoesNotContain("##", t));
     }
 }

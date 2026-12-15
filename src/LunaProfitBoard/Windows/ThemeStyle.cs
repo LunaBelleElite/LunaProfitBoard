@@ -16,23 +16,13 @@ internal static class ThemeStyle
     // Draw returns, with whatever Text colour is current then.
     private const string DalamudWindowMenu = "WindowSystemContextActions";
 
-    private static ThemeSettings? paletteSource;
-    private static ThemePalette? palette;
+    private static readonly ThemePaletteCache PaletteCache = new();
 
     /// <summary>
-    /// The palette of the stored settings, worked out again only when the settings object changes (every edit makes a
-    /// new one). Draw thread only.
+    /// The palette of the stored settings. It is worked out again when the settings object changes or is edited in place
+    /// (the settings window edits it in place; see <see cref="ThemePaletteCache"/>). Draw thread only.
     /// </summary>
-    public static ThemePalette PaletteFor(ThemeSettings settings)
-    {
-        if (palette is null || !ReferenceEquals(settings, paletteSource))
-        {
-            paletteSource = settings;
-            palette = ThemePalette.Build(ThemeResolver.Resolve(settings));
-        }
-
-        return palette;
-    }
+    public static ThemePalette PaletteFor(LunaPluginsLibrary.Theme.ThemeSettings settings) => PaletteCache.For(settings);
 
     /// <summary>
     /// For PreDraw: every colour and style variable, with Text set to the header text colour on top so the title bar,
@@ -82,11 +72,6 @@ internal static class ThemeStyle
     /// <summary>A packed colour as the vector ImGui's text and colour controls take. Always opaque.</summary>
     public static Vector4 ToVector(uint abgr) => new(
         (abgr & 0xFF) / 255f, ((abgr >> 8) & 0xFF) / 255f, ((abgr >> 16) & 0xFF) / 255f, 1f);
-
-    /// <summary>The opaque packed colour of a vector from a colour editor.</summary>
-    public static uint ToPacked(Vector4 v) => ThemeColour.FromRgb(Channel(v.X), Channel(v.Y), Channel(v.Z));
-
-    private static byte Channel(float f) => (byte)Math.Clamp((int)MathF.Round(f * 255f), 0, 255);
 
     private static (ImGuiCol Col, uint Value)[] Colours(ThemePalette p) => new[]
     {

@@ -1,15 +1,11 @@
-// Ported from Luna Gil Tracker (same author, AGPL-3.0).
 namespace LunaProfitBoard.Core.Theme;
 
-/// <summary>The stored theme choice: a preset plus per-slot colour overrides. Plain and mutable so the host's loader can fill it.</summary>
-public sealed class ThemeSettings
+/// <summary>
+/// Profit Board's stored theme. Everything comes from the library's <see cref="LunaPluginsLibrary.Theme.ThemeSettings"/>;
+/// this class exists only so the type name already written in players' settings files
+/// (<c>LunaProfitBoard.Core.Theme.ThemeSettings, LunaProfitBoard.Core</c>) still loads. It must declare nothing of its own:
+/// only the base class's data members are saved.
+/// </summary>
+public sealed class ThemeSettings : LunaPluginsLibrary.Theme.ThemeSettings
 {
-    /// <summary>The id of the preset the look starts from.</summary>
-    public string PresetId { get; set; } = ThemePresets.DefaultId;
-
-    /// <summary>Colours that replace the preset's, keyed by slot name, each a packed 0xAABBGGRR value.</summary>
-    public Dictionary<string, uint> Overrides { get; set; } = new();
-
-    /// <summary>A fresh default each time (the host loader populates existing objects, so this must never be shared).</summary>
-    public static ThemeSettings Default => new();
 }

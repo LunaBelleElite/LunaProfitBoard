@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Utility;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
+using LunaPluginsLibrary.Ui;
 using LunaProfitBoard.Core.Contracts;
 using LunaProfitBoard.Core.Models;
 using LunaProfitBoard.Core.Services;
@@ -101,6 +102,8 @@ internal sealed class BoardWindow : Window
             MinimumSize = new Vector2(720, 420),
             MaximumSize = new Vector2(10000, 10000),
         };
+        // A second way into Settings, next to Dalamud's own title bar buttons; the Settings button stays.
+        SettingsGear.AddTo(this, openSettings, SettingsText.ButtonTooltip);
         sortKeys = SortKeys.Parse(config.SortOrder, config.SortColumn, config.SortDescending);
         hiddenColumns = BoardColumns.Hidden(config.HiddenColumns);
         controls = SearchBuilder.Normalize(new SearchControls(

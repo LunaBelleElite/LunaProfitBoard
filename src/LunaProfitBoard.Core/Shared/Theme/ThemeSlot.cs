@@ -1,7 +1,8 @@
-// Ported from Luna Gil Tracker (same author, AGPL-3.0).
-namespace LunaProfitBoard.Core.Theme;
+// LunaPluginsLibrary (AGPL-3.0). Plugins get a copy of this file from the sync script: change it in the library, never in a plugin.
+// Ported from Luna Shopping List (same author, AGPL-3.0).
+namespace LunaPluginsLibrary.Theme;
 
-/// <summary>One named colour role of the theme.</summary>
+/// <summary>One named colour role of the look.</summary>
 public enum ThemeSlot
 {
     /// <summary>The backdrop behind everything.</summary>
@@ -26,8 +27,6 @@ public enum ThemeSlot
     Gain,
     /// <summary>Money lost or a price above normal.</summary>
     Loss,
-    /// <summary>Something to look at twice, such as stale or thin market data.</summary>
-    Warning,
     /// <summary>Outlines of boxes and inputs.</summary>
     Border,
     /// <summary>A button under the pointer.</summary>
@@ -40,6 +39,8 @@ public enum ThemeSlot
     ScrollGrabHover,
     /// <summary>The background of a selected row.</summary>
     Selection,
+    /// <summary>Something needs attention but nothing failed; kept apart from <see cref="Loss"/>.</summary>
+    Warning,
 }
 
 /// <summary>The group a slot is shown under in a settings editor.</summary>
@@ -83,18 +84,6 @@ public static class ThemeSlots
     /// <summary>Every slot, in editor order (grouped).</summary>
     public static IReadOnlyList<ThemeSlot> All { get; } = Table.Select(t => t.Slot).ToArray();
 
-    /// <summary>
-    /// The slots a settings editor lists, in editor order. The two button colours are left out: buttons are tinted from
-    /// Accent here. They stay in <see cref="All"/>, so stored settings and theme text that name them still load.
-    /// </summary>
-    public static IReadOnlyList<ThemeSlot> Editable { get; } =
-        All.Where(s => s is not (ThemeSlot.ButtonHover or ThemeSlot.ButtonActive)).ToArray();
-
-    /// <summary>The editable slots of one group, in editor order.</summary>
-    /// <param name="group">The group.</param>
-    /// <returns>Its editable slots.</returns>
-    public static IReadOnlyList<ThemeSlot> EditableInGroup(ThemeSlotGroup group) => Editable.Where(s => GroupOf(s) == group).ToArray();
-
     /// <summary>Every group, in editor order.</summary>
     public static IReadOnlyList<ThemeSlotGroup> Groups { get; } =
         new[] { ThemeSlotGroup.Surfaces, ThemeSlotGroup.Text, ThemeSlotGroup.Accents, ThemeSlotGroup.GainLoss };
@@ -132,4 +121,12 @@ public static class ThemeSlots
         slot = default;
         return false;
     }
+
+    /// <summary>Whether a name could be a slot of some version of the library: a letter, then up to 39 more letters or
+    /// digits (ASCII), and not "PresetId". Theme text keeps such a name even when this version has no slot for it.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>True when the name has that shape.</returns>
+    public static bool IsWellFormedName(string? name) =>
+        name is { Length: >= 1 and <= 40 } && char.IsAsciiLetter(name[0]) && name.All(char.IsAsciiLetterOrDigit)
+        && name != "PresetId";
 }

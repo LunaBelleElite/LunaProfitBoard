@@ -1,4 +1,5 @@
 // Ported from Luna Gil Tracker (same author, AGPL-3.0).
+using LunaPluginsLibrary.Theme;
 using LunaProfitBoard.Core.Theme;
 using static LunaProfitBoard.Core.Tests.Theme.ThemeTestHelpers;
 

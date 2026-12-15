@@ -1,4 +1,5 @@
 // Ported from Luna Gil Tracker (same author, AGPL-3.0).
+using LunaPluginsLibrary.Theme;
 using LunaProfitBoard.Core.Theme;
 
 namespace LunaProfitBoard.Core.Tests.Theme;
@@ -12,7 +13,7 @@ internal static class ThemeTestHelpers
     public static BoardTheme Preset(string id)
     {
         Assert.True(ThemePresets.TryGet(id, out var p), "preset missing: " + id);
-        return p.Theme;
+        return BoardTheme.From(p.Colours);
     }
 
     private static double Channel(byte c)

@@ -1,3 +1,4 @@
+using LunaPluginsLibrary.Theme;
 using LunaProfitBoard.Core.Theme;
 using static LunaProfitBoard.Core.Tests.Theme.ThemeTestHelpers;
 

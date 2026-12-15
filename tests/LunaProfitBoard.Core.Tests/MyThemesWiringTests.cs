@@ -3,69 +3,47 @@ using System.Text.RegularExpressions;
 namespace LunaProfitBoard.Core.Tests;
 
 /// <summary>
-/// The window cannot run under test, so this is a text guard on the My themes wiring: the settings window saves, loads and deletes
-/// through the Core library, Copy and Paste theme are as before, and the plugin passes the themes folder in. A line that is only a
-/// comment does not count.
+/// The settings window is the library's now, and it saves, loads and deletes themes itself (the library's own suite tests
+/// that). What stays Profit Board's is where the themes live: the plugin uses the folder shared by every Luna plugin, and
+/// copies its old themes folder into it. The window cannot run under test, so these are text guards on Plugin.cs. A line that
+/// is only a comment does not count.
 /// </summary>
+// Superseded 2026-12-15 (ver-1.3.0.0): the six guards on Windows/SettingsWindow.cs (uses_the_theme_library, relists,
+// disarms on save, disarms on close, copy_and_paste, no id tag) and The_plugin_passes_the_themes_folder (the literal
+// "themes" folder) described code that no longer exists; SettingsWindow.cs is deleted and the library draws My themes.
 public class MyThemesWiringTests
 {
-    private static string Read(params string[] parts)
+    private static string Plugin()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !(dir.GetFiles("*.sln").Length > 0 && Directory.Exists(Path.Combine(dir.FullName, "src"))))
             dir = dir.Parent;
         Assert.NotNull(dir);
-        return Regex.Replace(File.ReadAllText(Path.Combine([dir.FullName, .. parts])), @"^\s*//[^\r\n]*", "", RegexOptions.Multiline);
+        return Regex.Replace(File.ReadAllText(Path.Combine(dir.FullName, "src", "LunaProfitBoard", "Plugin.cs")), @"^\s*//[^\r\n]*", "", RegexOptions.Multiline);
     }
 
-    private static string Settings() => Read("src", "LunaProfitBoard", "Windows", "SettingsWindow.cs");
+    [Fact]
+    public void The_plugin_uses_the_themes_folder_shared_by_every_Luna_plugin()
+        => Assert.Contains("ThemeLibrary.SharedFolder(PluginInterface.GetPluginConfigDirectory())", Plugin());
 
     [Fact]
-    public void The_settings_window_uses_the_theme_library()
+    public void The_plugin_copies_its_old_themes_folder_into_the_shared_one()
     {
-        var text = Settings();
-        Assert.Contains("DrawMyThemes(stored, palette);", text);
-        Assert.Contains("ThemeLibraryText.Heading", text);
-        Assert.Contains("ThemeLibrary.MaxNameLength", text);
-        Assert.Contains("ThemeLibrary.TryCleanName(", text);
-        Assert.Contains("themes.Save(name, stored)", text);
-        Assert.Contains("themes!.TryLoad(themeChosen, out var loaded)", text);
-        Assert.Contains("themes!.Delete(themeChosen)", text);
-        Assert.Contains("SettingsText.ThemeConfirmDelete", text);
+        var text = Plugin();
+        Assert.Matches(@"\.ImportFrom\(\s*Path\.Combine\([^;]*BoardLook\.OldThemesFolderName\)\s*,\s*BoardLook\.ImportLabel\)", text);
+        // The old folder is never written to or deleted by the plugin.
+        Assert.DoesNotContain("Directory.Delete", text);
     }
 
-    // OI-21: the list is drawn later in the same frame, and a list without the new name makes it choose the first theme, so
-    // Load and Delete would act on another one.
     [Fact]
-    public void A_save_relists_the_themes_before_the_list_is_drawn()
-        => Assert.Matches(
-            @"themes\.Save\(name, stored\);(?:(?!ImGui\.EndDisabled\(\))[\s\S])*themeNames = themes\.Names\(\);(?:(?!DrawSavedThemes)[\s\S])*ImGui\.EndDisabled\(\);",
-            Settings());
-
-    // An armed "Confirm delete" left over from earlier would delete on one later click.
-    [Fact]
-    public void A_save_disarms_the_delete()
-        => Assert.Matches(
-            @"themes\.Save\(name, stored\);(?:(?!ImGui\.EndDisabled\(\))[\s\S])*themeDeleteArmed = """";(?:(?!DrawSavedThemes)[\s\S])*ImGui\.EndDisabled\(\);",
-            Settings());
+    public void The_plugin_passes_the_shared_folder_to_the_settings_look()
+        => Assert.Matches(@"SettingsLook\.Build\(configuration,\s*themesFolder\)", Plugin());
 
     [Fact]
-    public void Closing_the_window_disarms_the_delete()
-        => Assert.Matches(@"override void OnClose\(\)\s*\{[^}]*themeDeleteArmed = """";", Settings());
-
-    [Fact]
-    public void Copy_and_paste_theme_are_unchanged()
+    public void A_failed_theme_step_is_logged_by_its_kind_and_never_by_its_message()
     {
-        var text = Settings();
-        Assert.Contains("ThemeText.Serialize(stored)", text);
-        Assert.Contains("ThemeText.TryParse(ImGui.GetClipboardText()", text);
+        var text = Plugin();
+        Assert.Contains("Log.Warning(\"Themes: the {Step} step failed ({Kind})\", step, ex.GetType().Name)", text);
+        Assert.DoesNotMatch(@"Themes: [^;]*ex\.Message", text);
     }
-
-    [Fact]
-    public void The_plugin_passes_the_themes_folder()
-        => Assert.Matches(@"GetPluginConfigDirectory\(\),\s*""themes""\)", Read("src", "LunaProfitBoard", "Plugin.cs"));
-
-    [Fact]
-    public void No_drawn_text_in_the_settings_window_holds_an_id_tag()
-        => Assert.DoesNotMatch(@"(?:TextUnformatted|TextDisabled|TextColored|SetTooltip|Tip)\([^;]*""[^""]*##", Settings());
 }

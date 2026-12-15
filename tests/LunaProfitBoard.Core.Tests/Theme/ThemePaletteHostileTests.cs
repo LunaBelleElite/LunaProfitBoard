@@ -1,4 +1,6 @@
+using LunaPluginsLibrary.Theme;
 using LunaProfitBoard.Core.Theme;
+using LibraryTheme = LunaPluginsLibrary.Theme.ThemeSettings;
 using static LunaProfitBoard.Core.Tests.Theme.ThemeTestHelpers;
 
 namespace LunaProfitBoard.Core.Tests.Theme;
@@ -96,13 +98,13 @@ public class ThemePaletteHostileTests
     [Fact]
     public void A_stored_theme_with_junk_in_it_still_builds()
     {
-        var settings = new ThemeSettings
+        var settings = new LibraryTheme
         {
             PresetId = "no-such-preset",
             Overrides = new Dictionary<string, uint> { ["Text"] = 0u, ["Page"] = 0u, ["NoSuchSlot"] = 1u, ["12345"] = 2u },
         };
 
-        AssertRulesHold(ThemeResolver.Resolve(ThemeResolver.Repair(settings, out _)), "junk settings");
-        AssertRulesHold(ThemeResolver.Resolve(settings), "junk settings, not repaired");
+        AssertRulesHold(BoardTheme.From(ThemeResolver.Resolve(ThemeResolver.Repair(settings, out _), BoardLook.Profile)), "junk settings");
+        AssertRulesHold(BoardTheme.From(ThemeResolver.Resolve(settings, BoardLook.Profile)), "junk settings, not repaired");
     }
 }
