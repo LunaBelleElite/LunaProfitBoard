@@ -9,7 +9,7 @@ namespace LunaProfitBoard.Core.Tests;
 /// </summary>
 public class LibraryCopyTests
 {
-    private const string AdoptedVersion = "ver-0.3.1.0";
+    private const string AdoptedVersion = "ver-0.3.2.0";
 
     private static string Root()
     {
@@ -38,7 +38,7 @@ public class LibraryCopyTests
     }
 
     [Fact]
-    public void The_copies_are_library_ver_0_3_1_0()
+    public void The_copies_are_library_ver_0_3_2_0()
     {
         var folders = Folders();
         Assert.Equal(2, folders.Count);

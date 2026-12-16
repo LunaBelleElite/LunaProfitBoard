@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0.1 - 2026-12-16
+
+- Settings tab labels are readable on the picked or hovered tab.
+
 ## 1.3.0.0 - 2026-12-15
 
 - **Settings uses the shared Luna settings window**, the same one Luna Gil Tracker uses. Appearance is now a tab, its contents scroll inside a region under the tab bar, and some hover texts are reworded. The title-bar cog opens it too.
