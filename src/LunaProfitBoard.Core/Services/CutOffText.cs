@@ -2,7 +2,7 @@ namespace LunaProfitBoard.Core.Services;
 
 /// <summary>
 /// When table text counts as cut off, and what hovering it shows. Only <see cref="IsCut"/> is ported in spirit from Luna Gil
-/// Tracker's CutOff; the two text helpers are new.
+/// Tracker's CutOff; <see cref="Hover"/> is new. Cut-off headings are the library table's (TableHeaderText).
 /// </summary>
 public static class CutOffText
 {
@@ -20,18 +20,4 @@ public static class CutOffText
     /// <param name="note">Other hover text, or null.</param>
     public static string? Hover(string text, bool cut, string? note)
         => cut ? (note is null ? text : text + "\n" + note) : note;
-
-    /// <summary>A column heading's hover text, naming the column first when its heading is cut off.</summary>
-    /// <param name="name">The heading.</param>
-    /// <param name="tooltip">What the column holds.</param>
-    /// <param name="cut">Whether the heading is cut off.</param>
-    public static string WithName(string name, string tooltip, bool cut) => cut ? name + "\n" + tooltip : tooltip;
-
-    /// <summary>
-    /// The width Dear ImGui keeps beside a sortable column heading for its sort arrow, whether or not the arrow is drawn. A heading
-    /// longer than what is left is drawn with "...".
-    /// </summary>
-    /// <param name="fontSize">The font size.</param>
-    /// <param name="framePaddingX">The horizontal frame padding.</param>
-    public static float SortArrowWidth(float fontSize, float framePaddingX) => MathF.Floor(fontSize * 0.65f + framePaddingX);
 }

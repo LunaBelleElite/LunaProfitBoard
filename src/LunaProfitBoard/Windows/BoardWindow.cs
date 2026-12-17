@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Utility;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
+using LunaPluginsLibrary.Tables;
 using LunaPluginsLibrary.Ui;
 using LunaProfitBoard.Core.Contracts;
 using LunaProfitBoard.Core.Models;
@@ -22,7 +23,6 @@ namespace LunaProfitBoard.Windows;
 /// </summary>
 internal sealed class BoardWindow : Window
 {
-    private const int FirstDataColumn = 1;
     private static readonly TimeSpan SummaryDelay = TimeSpan.FromMilliseconds(350);
 
     private static readonly BoardColumn[] Columns = Enum.GetValues<BoardColumn>();
@@ -49,17 +49,15 @@ internal sealed class BoardWindow : Window
     private bool dirty;
     // The sort levels, "Sort by" first; never empty. Replaced, never changed in place.
     private IReadOnlyList<SortKey> sortKeys;
-    // True when the levels changed from the sort row (or at start), so the table's header arrow must be set to the main sort.
-    private bool syncHeaderSort = true;
-    // The board columns hidden from the table; the saved settings are the source of truth (see SyncColumns). Replaced, never
+    // The board columns hidden from the table; the saved settings are the source of truth (see AfterTableDraw). Replaced, never
     // changed in place.
     private HashSet<BoardColumn> hiddenColumns;
-    // True when hiddenColumns must be put into ImGui's table: at start and after a choice from the Show columns list.
-    private bool pushColumns = true;
-    // Frames left in which a header sort reported by ImGui is not taken, because ImGui may move its own sort when a sorted
-    // column is hidden or shown.
-    private int settleFrames;
-    private const int SettleFrameCount = 2;
+    // The library table. Its header shows the Sort by level only; the board orders its own rows (BoardTable).
+    private readonly SortableTable<BoardRow> table;
+    // What the table reported during the last Draw, taken in AfterTableDraw once the table has ended: a header click's levels,
+    // and the hidden flags after a change in its header menu.
+    private TableSortLevels? clickedLevels;
+    private bool[]? menuHidden;
     private const string ColumnsPopupId = "showColumns";
     // Whether the hovered Item cell is cut off, for the hover drawn when there is no item card.
     private bool nameCut;
@@ -106,6 +104,27 @@ internal sealed class BoardWindow : Window
         SettingsGear.AddTo(this, openSettings, SettingsText.ButtonTooltip);
         sortKeys = SortKeys.Parse(config.SortOrder, config.SortColumn, config.SortDescending);
         hiddenColumns = BoardColumns.Hidden(config.HiddenColumns);
+        table = new SortableTable<BoardRow>(BoardTable.Id, BoardTable.Columns(), options: new SortableTableOptions<BoardRow>
+        {
+            // The raw table's flags; the library always adds Sortable. Not MultiLevel: one header arrow, on the Sort by column,
+            // and a shift-click is a plain click, as before. The then-by levels live in the sort row only.
+            TableFlags = ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable
+                | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Hideable,
+            // Fill the rest of the window, so a taller window shows more lines.
+            OuterSizeProvider = () => new Vector2(0f, Math.Max(ImGui.GetContentRegionAvail().Y, 120f * ImGuiHelpers.GlobalScale)),
+            FreezeRows = 1,
+            CutHeaderText = true,
+            // Popped before the header's tooltip, which is drawn on the popup background.
+            PushHeaderStyle = _ => ThemeStyle.PushHeaderRow(Palette),
+            WidthScale = () => ImGuiHelpers.GlobalScale,
+            NotSortableColumns = BoardTable.NotSortable,
+            StartLevels = BoardTable.HeaderLevels(sortKeys),
+            // The rows come already ordered and cut by the board's own cached sort (RowsFor), so the table keeps them as given.
+            OrderLevels = (rows, _) => rows,
+            ChangedLevels = levels => clickedLevels = levels,
+            HiddenChanged = hidden => menuHidden = hidden.ToArray(),
+        });
+        PushColumns();
         controls = SearchBuilder.Normalize(new SearchControls(
             config.CategoryKey, config.JobName, config.ShowTop,
             config.LevelRangeOn, config.MinLevel, config.MaxLevel,
@@ -171,8 +190,8 @@ internal sealed class BoardWindow : Window
         dirty = true;
     }
 
-    /// <summary>Takes new sort levels and saves them. A change from the sort row also moves the table's header arrow.</summary>
-    private void SetSort(IReadOnlyList<SortKey> next, bool fromHeader)
+    /// <summary>Takes new sort levels and saves them. The table's header arrow follows after the next table draw (AfterTableDraw).</summary>
+    private void SetSort(IReadOnlyList<SortKey> next)
     {
         if (next.SequenceEqual(sortKeys)) return;
         sortKeys = next;
@@ -180,8 +199,6 @@ internal sealed class BoardWindow : Window
         config.SortColumn = next[0].Column.ToString();
         config.SortDescending = next[0].Descending;
         dirty = true;
-        if (!fromHeader)
-            syncHeaderSort = true;
     }
 
     public override void Draw()
@@ -670,94 +687,51 @@ internal sealed class BoardWindow : Window
         if (rows.Count == 0)
             return;
 
-        // Fill the rest of the window, so a taller window shows more lines.
-        var avail = ImGui.GetContentRegionAvail();
-        var outer = new Vector2(0f, Math.Max(avail.Y, 120f * ImGuiHelpers.GlobalScale));
-        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.ScrollX | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable
-            | ImGuiTableFlags.Sortable | ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Hideable;
-        var open = ImGui.BeginTable("##board", Columns.Length + 2, flags, outer);
-        try
-        {
-            if (!open) return;
-            ImGui.TableSetupScrollFreeze(0, 1);
-            // The tick and Crafts columns always show: ticking feeds the exports and the Crafts count.
-            ImGui.TableSetupColumn("Export", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoHide);
-            foreach (var column in Columns)
-            {
-                var columnFlags = ImGuiTableColumnFlags.None;
-                if (column == BoardColumn.Name)
-                    columnFlags |= ImGuiTableColumnFlags.WidthFixed;
-                var isMain = column == sortKeys[0].Column;
-                if (isMain)
-                    columnFlags |= ImGuiTableColumnFlags.DefaultSort;
-                // A first header click starts the same way as a dropdown pick: numbers highest first, Item and Job A to Z.
-                if (isMain ? sortKeys[0].Descending : SortKeys.DefaultDescending(column))
-                    columnFlags |= ImGuiTableColumnFlags.PreferSortDescending;
-                ImGui.TableSetupColumn(RowFormat.Header(column), columnFlags, column == BoardColumn.Name ? 220f * ImGuiHelpers.GlobalScale : 0f);
-            }
-            ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort | ImGuiTableColumnFlags.NoHide, 90f * ImGuiHelpers.GlobalScale);
-            // DefaultSort only applies the first time ImGui sees the table, and ImGui keeps its own saved header sort, so the
-            // arrow is set from the main sort here whenever the sort row (or loading, or a column choice) changed it. ReadSort
-            // then sees a dirty spec equal to the main sort, which SortKeys.FromHeader treats as no click. While the main sort's
-            // column is hidden the arrow has nowhere to go, so the sync waits until it shows again, and until a choice from the
-            // Show columns list has been put into the table: ImGui drops the sort of a column it still has disabled.
-            if (BoardColumns.SyncHeaderSortNow(syncHeaderSort, pushColumns, hiddenColumns, sortKeys[0].Column))
-            {
-                ImGuiP.TableSetColumnSortDirection(FirstDataColumn + Array.IndexOf(Columns, sortKeys[0].Column),
-                    sortKeys[0].Descending ? ImGuiSortDirection.Descending : ImGuiSortDirection.Ascending, false);
-                syncHeaderSort = false;
-            }
-            DrawHeaderRow();
-            // Before ReadSort, so a visibility change made from ImGui's heading menu starts the settling frames first.
-            SyncColumns();
-            ReadSort();
-            // Counted only on frames the table is drawn, the only frames ImGui reports a sort.
-            if (settleFrames > 0)
-                settleFrames--;
-
-            foreach (var row in rows)
-                DrawRow(row, snap);
-        }
-        finally
-        {
-            if (open)
-                ImGui.EndTable();
-        }
+        // The library table draws the header row (each column's Core tooltip, the full title first when it is cut), keeps it in
+        // view, reads header clicks and its header menu's hiding, and holds back ImGui's own sort moves for two frames after the
+        // visibility changes. Its callbacks only note what happened; AfterTableDraw takes it once the table has ended.
+        clickedLevels = null;
+        menuHidden = null;
+        table.Draw(rows, row => DrawRow(row, snap));
+        AfterTableDraw();
     }
 
     /// <summary>
-    /// The header row, drawn the way ImGui's own header row draws it (a headers row, then each column's header under its index as
-    /// the ID), so clicking a header still sorts; drawing it here is what lets each header show hover text.
+    /// Keeps the table and the board in step after each table draw. A change from the header menu is saved (at least one board
+    /// column stays; Item comes back if all were hidden), and a visibility ImGui kept from before that is not the saved choice is
+    /// put back. A header click goes through <see cref="BoardTable.FromClick"/> (owner rule D9). Last, the header arrow is moved
+    /// to the Sort by level if it shows anything else, except while that column is hidden. This runs after the table has ended,
+    /// so a column shown from the list this frame is already in ImGui's table when its arrow is set on the next draw (OI-20).
     /// </summary>
-    private void DrawHeaderRow()
+    private void AfterTableDraw()
     {
-        var count = Columns.Length + 2;
-        ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-        for (var i = 0; i < count; i++)
+        var hiddenChanged = menuHidden is not null;
+        if (menuHidden is { } flags)
         {
-            if (!ImGui.TableSetColumnIndex(i))
-                continue;
-            ImGui.PushID(i);
-            var name = ImGui.TableGetColumnName(i);
-            var metrics = ImGui.GetStyle();
-            var nameWidth = ImGui.CalcTextSize(name).X;
-            // ImGui keeps room for the sort arrow beside every sortable heading, and the board columns are the sortable ones. A
-            // heading may also use the cell padding before ImGui cuts it with "...".
-            var arrow = i >= FirstDataColumn && i - FirstDataColumn < Columns.Length
-                ? CutOffText.SortArrowWidth(ImGui.GetFontSize(), metrics.FramePadding.X)
-                : 0f;
-            var available = ImGui.GetContentRegionAvail().X;
-            var headingCut = CutOffText.IsCut(nameWidth + arrow, available + metrics.CellPadding.X,
-                ImGui.GetCursorScreenPos().X + nameWidth, VisibleRight());
-            // Popped before the tooltip below, which is drawn on the popup background.
-            using (ThemeStyle.PushHeaderRow(Palette))
-                ImGui.TableHeader(name);
-            ImGui.PopID();
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(CutOffText.WithName(name, i < FirstDataColumn ? RowFormat.ExportHeaderTooltip
-                    : i - FirstDataColumn < Columns.Length ? RowFormat.HeaderTooltip(Columns[i - FirstDataColumn])
-                    : RowFormat.CraftsHeaderTooltip, headingCut));
+            var reported = BoardTable.HiddenIn(flags);
+            var next = BoardColumns.Normalize(reported);
+            if (!next.SetEquals(hiddenColumns))
+                ChooseColumns(next, fromTable: true);
+            // Every board column was hidden from the header menu; put the item back.
+            if (next.Count != reported.Count)
+                PushColumns();
         }
+        else if (BoardTable.HiddenDiffers(hiddenColumns, table.Hidden))
+            PushColumns();
+
+        if (BoardTable.FromClick(sortKeys, clickedLevels, hiddenChanged) is { } clicked)
+            SetSort(clicked);
+        if (BoardTable.LevelsToPush(sortKeys, table.Hidden, table.Levels) is { } levels)
+            table.SetLevels(levels);
+        clickedLevels = null;
+        menuHidden = null;
+    }
+
+    /// <summary>Puts the saved hidden columns into the table; applied on its next draw.</summary>
+    private void PushColumns()
+    {
+        foreach (var column in BoardColumns.Hideable)
+            table.SetColumnHidden(BoardTable.IndexOf(column), hiddenColumns.Contains(column));
     }
 
     // The right edge of what the table shows; inside the table, the window is the table's own scrolling area.
@@ -777,65 +751,14 @@ internal sealed class BoardWindow : Window
         ImGui.EndTooltip();
     }
 
-    /// <summary>
-    /// Takes a header click: a click on the main column's header flips its direction and keeps the then-by levels; any other
-    /// header becomes the only sort level. Read only when ImGui marks the sort changed. Right after columns are hidden or shown,
-    /// and for a hidden column, the sort ImGui reports is its own adjustment rather than a click, so it is cleared and not taken.
-    /// </summary>
-    private void ReadSort()
-    {
-        var specs = ImGui.TableGetSortSpecs();
-        if (specs.IsNull || !specs.SpecsDirty)
-            return;
-        if (specs.SpecsCount >= 1)
-        {
-            var spec = specs.Specs;
-            var index = spec.ColumnIndex - FirstDataColumn;
-            BoardColumn? reported = index >= 0 && index < Columns.Length ? Columns[index] : null;
-            if (BoardColumns.TakeHeaderSpec(reported, hiddenColumns, settleFrames > 0))
-                SetSort(SortKeys.FromHeader(sortKeys, Columns[index], spec.SortDirection == ImGuiSortDirection.Descending), fromHeader: true);
-        }
-        specs.SpecsDirty = false;
-    }
-
-    /// <summary>
-    /// Keeps ImGui's table visibility and the saved choice in step. Called inside the table, after its header row. A choice from
-    /// the Show columns list (or the saved one, at start) is pushed into ImGui; otherwise ImGui's own state is read back, which
-    /// takes a change made from its heading menu, and saved. At least one board column stays shown.
-    /// </summary>
-    private void SyncColumns()
-    {
-        if (pushColumns)
-        {
-            for (var i = 0; i < Columns.Length; i++)
-                ImGui.TableSetColumnEnabled(FirstDataColumn + i, !hiddenColumns.Contains(Columns[i]));
-            pushColumns = false;
-            // ImGui applies this next frame and may move its own sort then.
-            settleFrames = SettleFrameCount;
-            return;
-        }
-
-        var reported = Columns
-            .Where((c, i) => (ImGui.TableGetColumnFlags(FirstDataColumn + i) & ImGuiTableColumnFlags.IsEnabled) == 0)
-            .ToHashSet();
-        var next = BoardColumns.Normalize(reported);
-        if (!next.SetEquals(hiddenColumns))
-            ChooseColumns(next, fromTable: true);
-        // Every board column was hidden from ImGui's menu; put the item back.
-        if (next.Count != reported.Count)
-            pushColumns = true;
-    }
-
-    /// <summary>Takes a new set of hidden columns, saves it, and holds header sorts back while ImGui settles.</summary>
+    /// <summary>Takes a new set of hidden columns and saves it; a choice from the Show columns list is also put into the table.</summary>
     private void ChooseColumns(HashSet<BoardColumn> next, bool fromTable)
     {
         hiddenColumns = next;
         config.HiddenColumns = BoardColumns.Names(next);
         dirty = true;
-        settleFrames = SettleFrameCount;
-        syncHeaderSort = true;
         if (!fromTable)
-            pushColumns = true;
+            PushColumns();
     }
 
     /// <summary>The Show columns button on the shown line, and the list of ticks it opens.</summary>
@@ -950,14 +873,14 @@ internal sealed class BoardWindow : Window
                     ImGui.SetTooltip(SearchText.SortDirectionTooltip(sortKeys[level].Descending));
             }
         }
-        SetSort(next, fromHeader: false);
+        SetSort(next);
     }
 
     private void DrawRow(BoardRow row, RefreshSnapshot snap)
     {
         var key = (row.RecipeId, row.Quality);
         ImGui.PushID(unchecked((int)(row.RecipeId * 2u + (row.Quality == Quality.Hq ? 1u : 0u))));
-        ImGui.TableNextRow();
+        // The table has already started the row; the first TableNextColumn moves to the tick column.
         var rightClicked = false;
         ImGui.TableNextColumn();
         rightClicked |= RightClickedCell();

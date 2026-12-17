@@ -5,7 +5,7 @@ namespace LunaProfitBoard.Core.Tests;
 
 /// <summary>
 /// The Show columns rules: which columns the list offers, the button and list words, how the hidden set is saved and read back,
-/// that at least one board column always shows, and when a header sort reported by ImGui counts as the player's click.
+/// and that at least one board column always shows.
 /// </summary>
 public class BoardColumnsTests
 {
@@ -107,28 +107,10 @@ public class BoardColumnsTests
         Assert.Equal(new HashSet<BoardColumn> { BoardColumn.Tax }, BoardColumns.Normalize(new[] { BoardColumn.Tax }));
     }
 
-    [Fact]
-    public void A_header_spec_is_taken_only_when_shown_and_settled()
-    {
-        var none = new HashSet<BoardColumn>();
-
-        Assert.True(BoardColumns.TakeHeaderSpec(BoardColumn.Tax, none, settling: false));
-        Assert.False(BoardColumns.TakeHeaderSpec(BoardColumn.Tax, none, settling: true));
-        Assert.False(BoardColumns.TakeHeaderSpec(BoardColumn.Tax, new HashSet<BoardColumn> { BoardColumn.Tax }, settling: false));
-        Assert.False(BoardColumns.TakeHeaderSpec(null, none, settling: false));
-    }
-
-    // OI-20: ImGui drops a sort set on a column it still has disabled, so a choice not yet put into the table must wait.
-    [Theory]
-    [InlineData(true, false, false, true)]
-    [InlineData(true, true, false, false)]
-    [InlineData(true, false, true, false)]
-    [InlineData(true, true, true, false)]
-    [InlineData(false, false, false, false)]
-    public void The_header_arrow_is_synced_only_once_the_table_shows_the_sorted_column(bool pending, bool pushPending, bool mainHidden, bool expected)
-    {
-        var hidden = mainHidden ? new HashSet<BoardColumn> { BoardColumn.Tax } : new HashSet<BoardColumn> { BoardColumn.Level };
-
-        Assert.Equal(expected, BoardColumns.SyncHeaderSortNow(pending, pushPending, hidden, BoardColumn.Tax));
-    }
+    // Retired 2026-12-16 with BoardColumns.TakeHeaderSpec and BoardColumns.SyncHeaderSortNow, when the board table moved to the
+    // library's SortableTable: A_header_spec_is_taken_only_when_shown_and_settled (the library holds back ImGui's own sort moves
+    // for two frames after a visibility change and never reports a hidden column) and the OI-20 theory
+    // The_header_arrow_is_synced_only_once_the_table_shows_the_sorted_column, superseded by
+    // BoardTableTests.The_header_waits_while_the_Sort_by_column_is_hidden and the after-draw order pinned in
+    // SortableTableWiringTests.The_table_is_brought_in_step_only_after_it_has_drawn.
 }

@@ -71,27 +71,4 @@ public static class BoardColumns
             next.Add(column);
         return next;
     }
-
-    /// <summary>
-    /// Whether a header sort reported by ImGui is the player's click. Not while the visibility is settling (ImGui may move its own
-    /// sort when a sorted column is hidden), and never for a hidden column.
-    /// </summary>
-    /// <param name="reported">The column ImGui reports, or null when it is not a board column.</param>
-    /// <param name="hidden">The hidden columns.</param>
-    /// <param name="settling">True for the frames right after the visibility changed.</param>
-    /// <returns>True to take the sort.</returns>
-    public static bool TakeHeaderSpec(BoardColumn? reported, IReadOnlySet<BoardColumn> hidden, bool settling)
-        => !settling && reported is { } c && !hidden.Contains(c);
-
-    /// <summary>
-    /// Whether to set the table's header arrow from the main sort now. ImGui drops a sort set on a column it has disabled, so it
-    /// waits while the column is hidden, and while a choice of columns has not yet been put into the table.
-    /// </summary>
-    /// <param name="pending">True when the arrow is waiting to be set.</param>
-    /// <param name="pushPending">True when the hidden set has not yet been put into the table.</param>
-    /// <param name="hidden">The hidden columns.</param>
-    /// <param name="main">The main sort's column.</param>
-    /// <returns>True to set the arrow on this frame.</returns>
-    public static bool SyncHeaderSortNow(bool pending, bool pushPending, IReadOnlySet<BoardColumn> hidden, BoardColumn main)
-        => pending && !pushPending && !hidden.Contains(main);
 }

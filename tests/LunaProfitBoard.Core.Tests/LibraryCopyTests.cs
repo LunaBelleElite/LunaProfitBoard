@@ -9,7 +9,9 @@ namespace LunaProfitBoard.Core.Tests;
 /// </summary>
 public class LibraryCopyTests
 {
-    private const string AdoptedVersion = "ver-0.3.2.0";
+    // Superseded 2026-12-16: was "ver-0.3.2.0" (test The_copies_are_library_ver_0_3_2_0). The copies were re-synced to library
+    // ver-0.6.0.1 for its SortableTable, which now draws the board table.
+    private const string AdoptedVersion = "ver-0.6.0.1";
 
     private static string Root()
     {
@@ -38,7 +40,7 @@ public class LibraryCopyTests
     }
 
     [Fact]
-    public void The_copies_are_library_ver_0_3_2_0()
+    public void The_copies_are_library_ver_0_6_0_1()
     {
         var folders = Folders();
         Assert.Equal(2, folders.Count);

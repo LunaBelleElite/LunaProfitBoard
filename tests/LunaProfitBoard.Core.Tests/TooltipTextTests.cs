@@ -147,10 +147,13 @@ public class TooltipTextTests
         Assert.Equal(SearchText.ThenByTooltip, SearchText.SortLevelTooltip(3, null));
     }
 
-    // The window cannot run under test, so this is a text guard: the header row is drawn by hand (ImGui's own header row has no
-    // hook for hover text), and each header asks Core for its tooltip.
+    // The window cannot run under test, so this is a text guard. Renamed and superseded 2026-12-16, was
+    // The_board_window_draws_its_own_header_row_with_tooltips, which pinned the window's hand-drawn header row
+    // ("TableNextRow(ImGuiTableRowFlags.Headers", "ImGui.TableHeader(") and its three Core tooltip calls. The board table moved
+    // to the library's SortableTable, which draws the header row cell by cell with each column's tooltip; the columns and their
+    // Core tooltips are BoardTable.Columns() (BoardTableTests.Every_header_has_its_Core_tooltip).
     [Fact]
-    public void The_board_window_draws_its_own_header_row_with_tooltips()
+    public void The_board_window_header_row_comes_from_the_library_table_with_Core_tooltips()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !(dir.GetFiles("*.sln").Length > 0 && Directory.Exists(Path.Combine(dir.FullName, "src"))))
@@ -159,11 +162,11 @@ public class TooltipTextTests
         var text = File.ReadAllText(Path.Combine(dir.FullName, "src", "LunaProfitBoard", "Windows", "BoardWindow.cs"));
 
         Assert.DoesNotContain("TableHeadersRow()", text);
-        Assert.Contains("TableNextRow(ImGuiTableRowFlags.Headers", text);
-        Assert.Contains("ImGui.TableHeader(", text);
-        Assert.Contains("RowFormat.HeaderTooltip(", text);
-        Assert.Contains("RowFormat.ExportHeaderTooltip", text);
-        Assert.Contains("RowFormat.CraftsHeaderTooltip", text);
+        Assert.Contains("new SortableTable<BoardRow>(BoardTable.Id, BoardTable.Columns()", text);
+        var columns = BoardTable.Columns();
+        Assert.Equal(RowFormat.ExportHeaderTooltip, columns[0].Tooltip);
+        Assert.Equal(RowFormat.HeaderTooltip(BoardColumn.Profit), columns[BoardTable.IndexOf(BoardColumn.Profit)].Tooltip);
+        Assert.Equal(RowFormat.CraftsHeaderTooltip, columns[^1].Tooltip);
     }
 
     // Same limit as above: hovering a name cannot run under test, so this guards what the window asks for when it does.

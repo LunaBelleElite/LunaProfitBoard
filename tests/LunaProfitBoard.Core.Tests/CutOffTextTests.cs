@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using LunaPluginsLibrary.Tables;
 using LunaProfitBoard.Core.Services;
 
 namespace LunaProfitBoard.Core.Tests;
@@ -40,20 +41,23 @@ public class CutOffTextTests
         Assert.Equal(expected, CutOffText.Hover(text, cut, note));
     }
 
+    // Superseded 2026-12-16: was CutOffText.WithName, with the same two cases. The board's headings are drawn by the library
+    // table now, so the rule pinned is the library's (TableHeaderText.Tooltip), which CutOffText.WithName was removed for.
     [Fact]
     public void A_cut_heading_names_its_column_first()
     {
-        Assert.Equal("Home average sale\nTip.", CutOffText.WithName("Home average sale", "Tip.", cut: true));
-        Assert.Equal("Tip.", CutOffText.WithName("Home average sale", "Tip.", cut: false));
+        Assert.Equal("Home average sale\nTip.", TableHeaderText.Tooltip("Home average sale", "Tip.", cut: true));
+        Assert.Equal("Tip.", TableHeaderText.Tooltip("Home average sale", "Tip.", cut: false));
     }
 
     // The widths ImGui 1.88 was measured to reserve beside a sortable heading (13 px font, frame padding 4 and 9).
+    // Superseded 2026-12-16: was CutOffText.SortArrowWidth, with the same measured cases; it is the library's width now.
     [Theory]
     [InlineData(13f, 4f, 12f)]
     [InlineData(13f, 9f, 17f)]
     public void The_sort_arrow_takes_what_ImGui_reserves(float fontSize, float framePaddingX, float expected)
     {
-        Assert.Equal(expected, CutOffText.SortArrowWidth(fontSize, framePaddingX));
+        Assert.Equal(expected, TableHeaderText.SortArrowWidth(fontSize, framePaddingX));
     }
 
     // The window cannot run under test, so this is a text guard. Lines that are only a comment do not count.
@@ -74,12 +78,13 @@ public class CutOffTextTests
     [InlineData("CutOffText.Hover(RowFormat.Cell(row, BoardColumn.Name, player), nameCut, note) is { } text) ShowFullText(text);")]
     [InlineData("else if (hovered && CutNow(available))")]
     [InlineData("ImGui.SetTooltip(RowFormat.FlagTooltip(row.Flags));")]
-    [InlineData("CutOffText.WithName(")]
-    // Every board column is sortable and ImGui keeps room for its arrow whether or not it is the sorted one.
-    [InlineData("var arrow = i >= FirstDataColumn && i - FirstDataColumn < Columns.Length")]
-    [InlineData("CutOffText.SortArrowWidth(ImGui.GetFontSize(), metrics.FramePadding.X)")]
-    [InlineData("CutOffText.IsCut(nameWidth + arrow, available + metrics.CellPadding.X,")]
-    [InlineData("ImGui.GetCursorScreenPos().X + nameWidth, VisibleRight());")]
+    // Superseded 2026-12-16 (the board table moved to the library's SortableTable): five heading rows were here,
+    // "CutOffText.WithName(", "var arrow = i >= FirstDataColumn && i - FirstDataColumn < Columns.Length",
+    // "CutOffText.SortArrowWidth(ImGui.GetFontSize(), metrics.FramePadding.X)",
+    // "CutOffText.IsCut(nameWidth + arrow, available + metrics.CellPadding.X," and
+    // "ImGui.GetCursorScreenPos().X + nameWidth, VisibleRight());". The library draws the headings and, with this option, names a
+    // cut-off heading's column first with the same arrow room (TableHeaderText; the two tests below now pin it).
+    [InlineData("CutHeaderText = true,")]
     public void The_board_window_uses_the_cut_off_rules(string needle)
     {
         Assert.Contains(needle, Board());

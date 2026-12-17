@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0.0 - 2026-12-16
+
+- The board table is now drawn by the shared Luna table, the same one other Luna plugins use. Column hover text now wraps. Everything else should look and work as before.
+
 ## 1.3.0.1 - 2026-12-16
 
 - Settings tab labels are readable on the picked or hovered tab.

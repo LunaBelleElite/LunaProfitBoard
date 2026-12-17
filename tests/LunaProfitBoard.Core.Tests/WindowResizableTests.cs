@@ -30,7 +30,11 @@ public class WindowResizableTests
     [Fact]
     public void No_plugin_source_uses_a_flag_that_stops_a_window_being_resized()
     {
+        // 2026-12-16: the library copy under Shared is not ours to edit and its table uses the column flag NoResize, not a window
+        // flag, so the copy is left out (as in WindowThemeTests). Its own windows are checked by the library.
+        var sep = Path.DirectorySeparatorChar;
         var hits = PluginSources()
+            .Where(f => !f.Contains($"{sep}Shared{sep}"))
             .SelectMany(f => Blocking.Where(t => File.ReadAllText(f).Contains(t)).Select(t => $"{Path.GetFileName(f)} contains {t}"))
             .ToList();
 

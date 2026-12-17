@@ -20,19 +20,26 @@ public class SortWiringTests
     public void The_board_window_keeps_the_header_arrow_and_the_sort_row_in_step()
     {
         var text = Read("src", "LunaProfitBoard", "Windows", "BoardWindow.cs");
-        Assert.Contains("ImGuiP.TableSetColumnSortDirection(", text);
-        Assert.Contains("SortKeys.FromHeader(", text);
+        // Superseded 2026-12-16 (the board table moved to the library's SortableTable): was "ImGuiP.TableSetColumnSortDirection(",
+        // the window's own arrow call. The library moves the arrow; the window gives it the Sort by level through BoardTable.
+        Assert.Contains("BoardTable.LevelsToPush(sortKeys, table.Hidden, table.Levels)", text);
+        Assert.Contains("table.SetLevels(levels);", text);
+        // Superseded 2026-12-16: was "SortKeys.FromHeader(", now called inside BoardTable.FromClick (BoardTableTests).
+        Assert.Contains("BoardTable.FromClick(sortKeys, clickedLevels, hiddenChanged)", text);
         Assert.Contains("SortKeys.Set(", text);
         Assert.Contains("SortKeys.ToggleDirection(", text);
         Assert.Contains("SortKeys.Choices(", text);
         Assert.Contains("SortKeys.ComboWidth(", text);
-        // A first header click starts in the same direction as a dropdown pick (owner ruling, OI-14).
-        Assert.Contains("isMain ? sortKeys[0].Descending : SortKeys.DefaultDescending(column)", text);
-        // ReadSort returns early unless ImGui marks the sort changed; the bare word would also match the reset line.
-        Assert.Contains("!specs.SpecsDirty", text);
+        // A first header click starts in the same direction as a dropdown pick (owner ruling, OI-14). Superseded 2026-12-16: was
+        // "isMain ? sortKeys[0].Descending : SortKeys.DefaultDescending(column)"; the columns now carry it as preferDescending
+        // (BoardTableTests.A_first_header_click_starts_in_the_dropdowns_direction) and the library flags the Sort by column.
+        Assert.Contains("BoardTable.Columns()", text);
+        // Retired 2026-12-16: "!specs.SpecsDirty". The library reads ImGui's sort specs, only when dirty; the window no longer does.
         Assert.Contains("SearchText.SortLevelTooltip(", text);
         Assert.Contains("SearchText.SortDirectionTooltip(", text);
         Assert.DoesNotContain("SortMulti", text);
+        // The library's MultiLevel option would add SortMulti itself.
+        Assert.DoesNotContain("MultiLevel =", text);
     }
 
     // QA, 2026-12-08: each of these was removed or reverted in turn and all 721 tests stayed green. Rows built with the old
@@ -48,7 +55,9 @@ public class SortWiringTests
         Assert.Contains("config.SortOrder = SortKeys.Format(next);", text);
         Assert.Contains("config.SortColumn = next[0].Column.ToString();", text);
         Assert.Contains("config.SortDescending = next[0].Descending;", text);
-        Assert.Contains("private bool syncHeaderSort = true;", text);
+        // Superseded 2026-12-16: was "private bool syncHeaderSort = true;". The table starts on the saved Sort by level, and after
+        // each draw the window moves the arrow back to it if ImGui's own saved header sort was shown instead (LevelsToPush, above).
+        Assert.Contains("StartLevels = BoardTable.HeaderLevels(sortKeys)", text);
     }
 
     [Fact]
